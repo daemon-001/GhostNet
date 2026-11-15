@@ -1,0 +1,212 @@
+# TDR-0001: Technical decisions for GhostNet
+
+Status: **Accepted with answers (sections 10 to 12). Phase A proposals below are kept for the record; section 11 lists what changed during implementation.**
+Scope: React Native workflow, native-module approach, Android versions, transports, cryptographic library, and the deferred decisions list.
+
+Legend: **[Verified]** observed on this machine or in official docs during Phase A. **[Assumed]** my choice, reversible, flagged for your confirmation. **[Spike]** must be proven by a small experiment before anything depends on it.
+
+## 1. Environment inventory (observed)
+
+| Item | Observed | Notes |
+| --- | --- | --- |
+| Repository | Only `GHOSTNET_KIRO_BLUEPRINT.md`. **Not a git repository.** | `git init` is a Phase B / M0 step. |
+| OS | Windows 10.0.26300 (reported by adb), PowerShell | |
+| Node / npm | 24.13.0 / 11.6.2 | React Native `latest` (0.88.1 on npm) requires `^22.13 \|\| ^24.3 \|\| >=26`. Satisfied. |
+| yarn, watchman | Not installed | Use npm. Metro works without watchman. |
+| Global RN CLI | Not installed | `@react-native-community/cli` 21.0.0 (npm latest) needs Node >= 20.19.4. Use via `npx`. |
+| React Native project | **None exists.** No workflow is installed. | Decision in section 2. |
+| JDK on PATH | Oracle Java **26** | RN docs recommend JDK 17 and warn about newer versions. Do not use for Gradle. |
+| `JAVA_HOME` | Android Studio JBR, OpenJDK **21.0.10** | Build with this. Untested with RN 0.88. See R-01. |
+| `ANDROID_HOME` | `C:\Users\nites\AppData\Local\Android\Sdk` | `ANDROID_SDK_ROOT` unset (fine, deprecated). |
+| SDK platforms | android-35, android-36, android-36.1 | RN docs require platform 35. |
+| Build-tools | 35.0.0, 36.0.0, 36.1.0 | RN docs ask for 36.0.0. Present. |
+| NDK / CMake | NDK 27.1.12297006, 28.2.13676358; CMake 3.22.1 | Needed for New Architecture codegen builds. |
+| `cmdline-tools` | **Missing** (directory empty) | `sdkmanager` and `avdmanager` unavailable from CLI. Install via Android Studio SDK Manager. See R-02. |
+| platform-tools | adb 36.0.2 | |
+| Emulator | AVD `Pixel_7a`; system images android-36, android-36.1 | **No BLE or Wi-Fi Direct peers** in emulator. |
+| Physical devices | **None attached** (`adb devices` empty) | See R-03. M0 "boots on a physical phone" cannot be verified yet. |
+| Android Studio | AI-261.25134.95 | |
+| Gradle | Not installed globally | RN template ships a Gradle wrapper. |
+| Kiro CLI | 3.3.0 | See section 7. |
+
+## 2. Decision: React Native workflow
+
+**Decision [Assumed, matches blueprint default]:** React Native CLI (bare workflow), not Expo.
+Create with `npx @react-native-community/cli init` pinned to the current stable RN at init time (npm `latest` is 0.88.1 today; confirm the template and docs at M0 start).
+
+| Option | For | Against |
+| --- | --- | --- |
+| **RN CLI (chosen)** | `android/` is source-controlled and hand-editable. Custom Gradle modules and manifest entries need no config plugins. Matches the blueprint's "most predictable" guidance. | No Expo tooling. Upgrades are manual. |
+| Expo dev build + prebuild | Good DX, managed upgrades. | `android/` is generated. Hand-written Kotlin modules and manifest edits need config plugins or fighting prebuild. Adds a layer between us and radio code. Expo is not installed. |
+| Expo Go | None for us. | Cannot load custom native modules. Excluded by blueprint. |
+
+Consequences: Gradle root is `app/android`. Do not mix Expo in later. Reversible before M0 ends, costly after.
+
+## 3. Decision: native-module approach
+
+**Decision [Assumed] [Spike in M0]:**
+
+1. **All engine code lives in a Kotlin Android library module `:ghostnet-core` with no React Native dependency.** It holds identity, storage, crypto, routing, transports.
+2. A thin **bridge** in the `:app` module exposes a typed API to TypeScript. It contains no business logic.
+3. Bridge technology: **TurboModule with a TypeScript codegen spec** (`NativeGhostNet.ts`), Kotlin implementation. Events via the spec's event emitter support or `NativeEventEmitter`, whichever the pinned RN version supports cleanly.
+4. **M0 must prove** (on a real build) one command round trip, one error path, and one native-to-JS event before further work builds on the bridge.
+5. **Fallback:** if TurboModule codegen blocks progress, use a classic `ReactContextBaseJavaModule` through the interop layer. Because logic sits in `:ghostnet-core`, only the thin bridge changes.
+
+| Option | Verdict |
+| --- | --- |
+| TurboModule + codegen (chosen) | Typed contract, current RN direction. Codegen toolchain adds build complexity. |
+| Classic NativeModule | Simpler, but legacy. Kept as fallback. |
+| JSI/C++ | Unneeded complexity. Rejected. |
+| Logic inside the RN module | Rejected. Not unit-testable without RN and violates the architecture boundary. |
+
+Things I could not confirm from the docs I fetched, so M0 must check: whether RN 0.88 requires the New Architecture (no legacy option), and the supported event-emitter pattern for Kotlin TurboModules.
+
+## 4. Decision: Android versions
+
+| Setting | Value | Status |
+| --- | --- | --- |
+| `minSdk` | **31** (Android 12) | [Assumed] |
+| `compileSdk` / `targetSdk` | Whatever the RN 0.88 template sets (expected 35 or 36). Both platforms are installed. Record the value at M0. | [Assumed] |
+| Test matrix | Emulator API 36 for logic/UI. Physical phones for every radio claim. | |
+
+Why minSdk 31:
+
+- Android 12 introduced the split `BLUETOOTH_SCAN`, `BLUETOOTH_ADVERTISE`, `BLUETOOTH_CONNECT` permissions. Below it, BLE scanning requires `ACCESS_FINE_LOCATION` and legacy `BLUETOOTH`/`BLUETOOTH_ADMIN` **[Verified, Android docs: bt-permissions]**. Starting at 31 means one permission model and no location permission for BLE.
+- Fewer OS-specific code paths and a smaller device-test matrix for a hackathon prototype.
+- Cost: excludes Android 11 and older phones. This matters for a disaster-communication product. Lowering minSdk later is additive (legacy permission branch) and does not change the protocol.
+
+Facts that shape later milestones:
+
+- Android 14 (API 34) and later require a declared foreground-service type plus matching permission. For nearby radios the candidate is `connectedDevice` with `FOREGROUND_SERVICE_CONNECTED_DEVICE`. Its prerequisites include holding a Bluetooth runtime permission or declaring a listed network-state permission **[Verified: fgs service-types]**. The same page suggests the Bluetooth scan API or CompanionDeviceManager as alternatives in some cases. Decide in the peer-discovery spec, not now.
+- Wi-Fi Direct needs `NEARBY_WIFI_DEVICES` on API 33+, and `ACCESS_FINE_LOCATION` on API 32 and below. `discoverPeers`, `discoverServices`, and `requestPeers` also require **Location mode enabled** at the system level **[Verified: wifi-direct docs]**. With minSdk 31, devices on API 31 and 32 need location permission for Wi-Fi Direct (M6). Wi-Fi Direct sockets also need `INTERNET` **[Verified]**.
+- `neverForLocation` on `BLUETOOTH_SCAN` filters some BLE beacons from scan results **[Verified]**. GhostNet scans for its own service UUID, which should be unaffected **[Spike in M2]**.
+- Distribution: GhostNet is sideloaded for the hackathon. If it later goes to Google Play, the then-current target-API requirement applies. Not researched now.
+
+Proposed `applicationId`: `com.daemon.ghostnet` [Assumed]. Change before first release only.
+
+## 5. Decision: transports
+
+| Transport | Role | Milestone | Notes |
+| --- | --- | --- | --- |
+| **BLE GATT** | Primary. Discovery, advertising, and packet transport. | M2 to M5 | Needs chunking, acknowledgement, and reassembly. A characteristic write is not a stream. |
+| BLE L2CAP CoC | Optional throughput upgrade inside the BLE adapter. | Evaluate after M3 | API 29+. Device support varies. [Spike] |
+| **Wi-Fi Direct** | Higher-throughput adapter. | M6 | Group formation prompts, single-group limits, and OEM quirks. Not guaranteed alongside BLE or home Wi-Fi on every phone. |
+| NSD / mDNS | Optional. Only helps when devices share a LAN. | Deferred | Not an offline-scenario transport. Do not build for MVP. |
+| Google Nearby Connections | **Not used.** | | Blueprint forbids a mandatory dependency. May be evaluated later as an extra adapter. |
+
+BLE design constraints recorded now so specs inherit them:
+
+- A legacy advertisement payload is very small. Advertise the GhostNet service UUID and a short non-identifying token. Exchange full identity after connecting. Rotating or hashed tokens are decided in the peer-discovery spec (privacy versus complexity).
+- Each phone must be able to act as both scanner/GATT client and advertiser/GATT server. Peripheral advertising is not supported on every device. Capability must be read from the OS, not assumed.
+- Android limits concurrent connections and throttles scan starts. Exact limits vary per device **[Unverified, R-05]**. The adapter must cap connections and back off.
+- Duplicate-connection tie-break (both sides connecting to each other) is decided by deterministic peer-ID ordering. Detail goes in the peer-discovery design.
+- Transport adapters expose capability and state honestly (unavailable, permission-denied, disabled, idle, discovering, connected).
+
+## 6. Decision: cryptographic library
+
+**Decision [Assumed] [Spike in M1]:** **Google Tink for Android** (`com.google.crypto.tink:tink-android`; latest on Maven Central at inspection: **1.24.0**; pin at M1 and record).
+
+| Purpose | Primitive | Where |
+| --- | --- | --- |
+| Identity signatures | Ed25519 (Tink `PublicKeySign` / `PublicKeyVerify`) | M1 key generation, M4 use |
+| Message confidentiality to recipient | Tink HPKE hybrid encryption using DHKEM X25519 with HKDF-SHA256 and an AEAD | M4 |
+| Key-at-rest protection | `AndroidKeysetManager` with an AES-GCM master key in Android Keystore | M1 |
+| Local message body encryption | Tink AEAD (AES-GCM), key wrapped by Keystore, message ID as associated data | M3/M4 |
+| Fingerprints | SHA-256 over the canonical public identity encoding | M1 |
+
+Rationale: maintained by Google, misuse-resistant APIs, built-in Keystore integration. Private keys never leave `:ghostnet-core`.
+
+Why not hardware-backed Ed25519/X25519 directly in Keystore: algorithm availability differs by Android version and device, and I have not verified it **[Unverified]**. Tink keysets wrapped by a Keystore key give uniform behavior at minSdk 31.
+
+Proposed message envelope (M4, **needs security review before implementation**): HPKE-encrypt the plaintext to the recipient's X25519 public key. Bind protocol version, sender ID, recipient ID, and message ID through the HPKE context info. The sender signs the canonical header plus ciphertext with Ed25519. Relays can verify the signature without reading content.
+Known properties: HPKE base mode gives no forward secrecy against later recipient-key compromise, and signatures reveal the sender ID to relays. These are documented limitations, not bugs.
+
+| Rejected option | Reason |
+| --- | --- |
+| libsodium via lazysodium-android | Valid fallback. Adds JNA and native binaries. Keep if Tink HPKE or Ed25519 fails the M1 spike. |
+| Raw JCA/Conscrypt | Ed25519/X25519 availability and behavior vary by API level, and we would hand-compose protocols. Violates "never invent cryptography". |
+| libsignal | Heavy, and I believe it is AGPL-licensed. Verify the license before reconsidering. |
+| Noise framework | No vetted Android library identified. |
+
+Identity encoding carries an `identity_version` so a later change of key types does not silently alter existing identities.
+
+**Spike (first M1 task):** prove on the emulator and a JVM test that Tink 1.24.0 at minSdk 31 can generate and persist an Ed25519 keyset and an HPKE X25519 keyset wrapped by Keystore, and survive process restart. If not, switch to the libsodium fallback and update this record.
+
+## 7. Kiro CLI capabilities (observed, v3.3.0)
+
+- Commands: `chat`, `agent`, `crew`, `mcp`, `powers`, `settings`, `diagnostic`, `serve`, `update`, plus `login`/`logout`/`whoami`/`profile`.
+- `chat` flags include `--model`, `--list-models`, `--agent`, `--effort`, `--resume`, `--trust-tools`, `--trust-workspace`, `--no-interactive`.
+- `kiro-cli agent` manages custom agent configs. `kiro-cli crew` launches Kiro Crew (installs it on first use). I have **not** run it.
+- **Specs** are three files per feature at `.kiro/specs/<name>/`: `requirements.md`, `design.md`, `tasks.md` **[Verified: kiro.dev/docs/specs]**. There is no `kiro-cli spec` subcommand in the installed help. Specs are produced through chat or by writing the files. The CLI docs table lists feature specs, bugfix specs, and quick spec for the CLI.
+- **Hooks:** JSON files at `.kiro/hooks/<id>.json` (`version: "v1"`, `hooks[]` with `name`, `trigger`, optional `matcher`, `action` of type `command` or `agent`, optional `timeout`, `enabled`). Triggers include `PostFileSave`, `PreToolUse`, `PostToolUse`, `Stop` **[Verified: kiro.dev/docs/hooks]**. The blueprint's hook ideas map onto these. The full trigger list is a separate docs page I did not fetch. Check it before writing hooks.
+- **Steering:** `.kiro/steering/*.md` with front-matter `inclusion` modes **[Verified: kiro.dev/docs/steering]**. The four GhostNet steering files use `inclusion: always`.
+- Model list is available through `kiro-cli chat --list-models`. The default is `auto`.
+
+## 8. Other decisions made now (small, reversible)
+
+| Topic | Decision | Status |
+| --- | --- | --- |
+| Local database | Room (SQLite) in `:ghostnet-core`. Exported schemas. Migration tests from v2 onward. | [Assumed] |
+| DB encryption | No SQLCipher in MVP. Relay queue holds ciphertext. Message bodies encrypted with Tink AEAD before storage. Revisit if metadata at rest matters. | [Assumed] |
+| Backups | `allowBackup=false` and data-extraction rules excluding keys and DB. Keystore keys do not restore across devices. | [Assumed] |
+| Package manager | npm (yarn not installed). | [Verified] |
+| JS state | Zustand fed only by native events. | [Assumed, from blueprint] |
+| JS navigation | React Navigation. | [Assumed, from blueprint] |
+| JS styling | `StyleSheet`, not NativeWind (one less dependency). | [Assumed] |
+| DI in Kotlin | Manual constructor injection. No Hilt/Dagger. | [Assumed] |
+
+## 9. Decisions deferred (not needed for M0/M1)
+
+| Decision | Needed by | Candidates |
+| --- | --- | --- |
+| Protobuf runtime | M3 | `protobuf-javalite`, Square Wire |
+| QR generation/scanning library | M4 | CameraX + bundled ML Kit barcode model, or ZXing. Must work offline. |
+| Kotlin lint/format tool | M2 | ktlint, Spotless. Android Lint is used for now (section 11). |
+| Foreground-service strategy | M2 | `connectedDevice` FGS, scan API, CompanionDeviceManager |
+| Advertised-ID privacy scheme | M2 | Static token, rotating token, hashed identity prefix |
+| Emergency broadcast signing and rate policy | M7 | See `emergency-broadcast` spec |
+
+## 10. Answers received (2026-11-15)
+
+1. minSdk 31: **accepted.**
+2. Package name: **`com.daemon.ghostnet`** (applicationId, namespace, Kotlin root package). Engine library namespace `com.daemon.ghostnet.core`, bridge package `com.daemon.ghostnet.bridge`.
+3. Physical phones: **three available**, not attached during Phase B. Device acceptance stays unverified until they are.
+4. **No git write commands in this workspace.** React Native was initialized with `--skip-git-init`. An empty `.git` directory (no commits) appeared in the workspace root at 14:27, before any Phase B command; it was not created by Kiro and has not been touched.
+5. Relay policy (RTE-10): delegated to me. Decision recorded in section 12.
+
+## 11. Phase B outcomes (Milestones 0 and 1)
+
+| Topic | Outcome | Status |
+| --- | --- | --- |
+| RN project | `npx @react-native-community/cli@latest init GhostNet --directory app --package-name com.daemon.ghostnet --pm npm --skip-git-init --version 0.88.1` | [Verified] |
+| Template defaults changed | Template set compileSdk 37 and build-tools 37.0.0, which are not installed. Changed to compileSdk 36, build-tools 36.0.0 (installed). minSdk 24 changed to 31. targetSdk 36 kept. The template's package directory `com/com.daemon.ghostnet` was moved to `com/daemon/ghostnet`. | [Verified] |
+| Toolchain as resolved | Gradle 9.4.1 (wrapper), AGP 9.2.1, Kotlin 2.2.0, NDK 27.1.12297006, New Architecture on (`newArchEnabled=true`), Hermes on. | [Verified] |
+| JDK | JBR OpenJDK 21.0.10 via `JAVA_HOME` builds debug and release. Risk R-01 closed for this machine. | [Verified] |
+| Native-module approach (section 3) | TurboModule with codegen spec `app/src/native/NativeGhostNet.ts`, `codegenConfig` name `GhostNetSpec`, Java package `com.daemon.ghostnet.bridge`. Codegen `EventEmitter` properties generate `emitOn<Name>()` in the Java spec; events reach JS on the emulator. Fallback not needed. | [Verified on emulator] |
+| INTERNET permission | Removed from the main manifest. Declared in `src/debug/AndroidManifest.xml` only, for Metro. Release APK declares none. | [Verified] |
+| Kotlin lint/format tool | Android Lint on `:ghostnet-core` for now. ktlint/Spotless deferred: they add a Gradle plugin and a formatting pass over generated template code, which is outside M0/M1 scope. Revisit before M2. | [Decided] |
+| Crypto spike (section 6) | Tink 1.24.0 on API 36 emulator: Ed25519 `NO_PREFIX` key set and HPKE (DHKEM_X25519_HKDF_SHA256, HKDF_SHA256, AES_256_GCM, `NO_PREFIX`) key set generate; raw 32-byte public keys come from `Ed25519PublicKey.getPublicKeyBytes()` and `HpkePublicKey.getPublicKeyBytes()`. Key sets are wrapped with `TinkProtoKeysetFormat.serializeEncryptedKeyset(..., RegistryConfiguration.get())` using `AndroidKeystore.getAead()` (AES-256-GCM key generated by `AndroidKeystore.generateNewAes256GcmKey`). libsodium fallback not needed. Physical-phone Keystore behavior still unverified (R-22). | [Verified on emulator] |
+| Key storage design change | `AndroidKeysetManager` was not used, because it can generate a new key set when none is readable. GhostNet must never regenerate silently (IDN-5). Instead, key sets are explicit files in `noBackupFilesDir/ghostnet/identity/` written with `AtomicFile`, and loading never creates keys. | [Decided] |
+| Room | 2.8.4 with KSP 2.2.0-2.0.2 (matches Kotlin 2.2.0). Schema v1 exported to `ghostnet-core/schemas/`. | [Verified] |
+| Coroutines | kotlinx-coroutines 1.10.2, `api` dependency of `:ghostnet-core` because `StateFlow` is in its public API. | [Verified] |
+| JS state | Zustand 5.1.0 (pinned). React Navigation not added yet: M1 has no navigation needs (YAGNI). | [Decided] |
+| Identity loading state | Added `LOADING` to the identity states so the UI never shows a guessed state before Kotlin answers. | [Decided] |
+| Backup | `allowBackup=false` plus `data_extraction_rules.xml` excluding all domains from cloud backup and device transfer. | [Verified in release manifest] |
+
+### Dependencies added
+
+| Dependency | Version | License | Why |
+| --- | --- | --- | --- |
+| `com.google.crypto.tink:tink-android` | 1.24.0 | Apache-2.0 | Identity keys, key-set encryption |
+| `androidx.room:room-runtime` / `room-compiler` | 2.8.4 | Apache-2.0 | Engine database |
+| `com.google.devtools.ksp` Gradle plugin | 2.2.0-2.0.2 | Apache-2.0 | Room annotation processing |
+| `org.jetbrains.kotlinx:kotlinx-coroutines-android` / `-test` | 1.10.2 | Apache-2.0 | Async engine work, tests |
+| `junit:junit` | 4.13.2 | EPL-1.0 | JVM tests |
+| `androidx.test:runner`, `androidx.test.ext:junit` | 1.7.0, 1.3.0 | Apache-2.0 | Instrumented tests |
+| `zustand` (npm) | 5.1.0 | MIT | UI state store |
+
+## 12. Decision: relay policy (RTE-10)
+
+**Decision:** in MVP, a node relays a direct-message packet only if the packet's sender signature verifies against an identity that the relay itself has paired with (`TRUSTED`), or the recipient is such an identity. Emergency broadcasts are relayed from any valid signed identity, under the stricter emergency rate limits and quotas.
+
+Why: open relaying of any signed packet lets one stranger fill every relay queue (R-60, R-61). Pairing-gated relaying bounds that to people a user actually met. The cost is reach: in the three-phone demo B must be paired with A or C. That cost fits a demo of trusted nearby devices. Revisit after measuring queue behavior in M5. This makes `secure-pairing` a hard prerequisite for `mesh-routing`, which the milestone order already reflects.

@@ -1,0 +1,72 @@
+# GhostNet repository-wide ignore rules.
+#
+# app/.gitignore (React Native template) also applies under app/. Keep both
+# files. The rules below cover the whole repo, including paths outside app/
+# (repo root, docs/, scripts/, a future protocol/).
+
+# ---- Secrets and signing material ----
+# Release keystores and certificates must never be committed.
+*.jks
+*.keystore
+# Exception: the public React Native debug keystore (password "android").
+# app/android/app/build.gradle signs debug builds with it. Tracked on purpose.
+!debug.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+# Environment files. Commit a values-free .env.example if one is ever needed.
+.env
+.env.*
+!.env.example
+# MCP server configs often embed API tokens. Remove this line to share a
+# token-free config with the team.
+.kiro/settings/mcp.json
+
+# ---- Data pulled from devices ----
+# Treat anything captured from a phone as sensitive (see .kiro/steering/security.md).
+# - Room databases hold own-conversation plaintext, the trust store and identifiers.
+# - Heap dumps can contain key material and plaintext.
+# - Bug reports and BLE captures include logs and MAC addresses of nearby
+#   third-party devices.
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+*.hprof
+bugreport-*.zip
+btsnoop_hci*
+*.pcap
+*.pcapng
+
+# ---- Logs ----
+# Emulator, Metro, npm, yarn and JVM crash logs. Logs can contain sensitive values.
+*.log
+
+# ---- Build output and dependencies ----
+build/
+.gradle/
+.cxx/
+.externalNativeBuild/
+.kotlin/
+node_modules/
+local.properties
+# Built packages. To publish a demo APK, use a release asset or `git add -f`.
+*.apk
+*.aab
+
+# ---- Test and tooling output ----
+coverage/
+*.tsbuildinfo
+.eslintcache
+
+# ---- Editors and OS ----
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
