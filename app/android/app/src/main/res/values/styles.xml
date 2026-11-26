@@ -4,6 +4,13 @@
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <item name="android:windowBackground">@color/ghostnet_background</item>
+        <item name="android:windowSplashScreenBackground">@color/ghostnet_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ghostnet_icon</item>
+        <item name="android:statusBarColor">@color/ghostnet_background</item>
+        <item name="android:navigationBarColor">@color/ghostnet_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 
 </resources>

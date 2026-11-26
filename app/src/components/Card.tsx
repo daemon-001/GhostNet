@@ -33,11 +33,13 @@ export function BodyText({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    gap: 8,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 20,
+    gap: 12,
   },
   title: { color: colors.text, fontSize: 18, fontWeight: '600' },
-  body: { color: colors.text, fontSize: 16 },
+  body: { color: colors.text, fontSize: 15, lineHeight: 24 },
   muted: { color: colors.textMuted },
 });

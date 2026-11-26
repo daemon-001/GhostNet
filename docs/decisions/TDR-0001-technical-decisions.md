@@ -205,6 +205,16 @@ Identity encoding carries an `identity_version` so a later change of key types d
 | `androidx.test:runner`, `androidx.test.ext:junit` | 1.7.0, 1.3.0 | Apache-2.0 | Instrumented tests |
 | `zustand` (npm) | 5.1.0 | MIT | UI state store |
 
+## 11a. Foreground discovery and network experience (2026-11-26)
+
+- M2a implements scan/advertise sightings only. GATT, handshakes, and the full transport/frame adapter remain M2 follow-up work. The narrow `DiscoveryTransport` facade keeps radio access out of JS.
+- Scan and advertise in balanced mode for at most 60 seconds, with a 10-second restart guard. Stop on background, Bluetooth changes, identity reset, and bridge invalidation. No foreground service and no automatic resume.
+- Legacy advertisements use a custom 128-bit service-data UUID, protocol byte, and fresh random 64-bit alias per session (30 bytes including headers/flags). Filter on service-data UUID/version. Never include the display name, identity, or MAC address. Aliases are untrusted observations, not authentication or anonymity.
+- The in-memory sighting table is capped at 64; observations age to KNOWN after 30 seconds, expire at 120 seconds on read, and are cleared before a new session. Kotlin uses a monotonic clock. No persistent peer identity exists before a handshake.
+- Nearby Devices runtime permissions are requested together on first discovery action; no location permission is requested. See [Android Bluetooth permissions](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions) and [bounded BLE scans](https://developer.android.com/develop/connectivity/bluetooth/ble/find-ble-devices).
+- Existing dependencies suffice. Four tabs use a typed local navigation state with Android back handling; no navigation package is needed yet. Original ghost/icons use native views, system fonts load locally, radar pulses use the native animation driver and respect reduced motion/background state.
+- Preserve the blueprint's dark violet direction; the generic design-skill suggestion of luxury serif/gold styling does not suit this product. No light theme is implemented in this slice.
+
 ## 12. Decision: relay policy (RTE-10)
 
 **Decision:** in MVP, a node relays a direct-message packet only if the packet's sender signature verifies against an identity that the relay itself has paired with (`TRUSTED`), or the recipient is such an identity. Emergency broadcasts are relayed from any valid signed identity, under the stricter emergency rate limits and quotas.

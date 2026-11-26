@@ -36,6 +36,22 @@ export type NativeIdentitySnapshot = {
   errorCode?: string;
 };
 
+export type NativeDiscoveredPeer = {
+  token: string;
+  rssi: number;
+  lastSeenElapsedMs: number;
+  state: string;
+};
+
+export type NativeDiscoverySnapshot = {
+  state: string;
+  advertising: boolean;
+  canAdvertise: boolean;
+  peers: NativeDiscoveredPeer[];
+  remainingSeconds: number;
+  errorCode?: string;
+};
+
 export interface Spec extends TurboModule {
   getEngineInfo(): Promise<EngineInfo>;
   /** Rejects with code INVALID_ARGUMENT when nonce is empty or longer than 64 chars. */
@@ -51,6 +67,12 @@ export interface Spec extends TurboModule {
   /** `confirm` must be exactly "RESET_IDENTITY", otherwise rejects with INVALID_ARGUMENT. */
   resetIdentity(confirm: string): Promise<NativeIdentitySnapshot>;
   readonly onIdentityStateChanged: CodegenTypes.EventEmitter<NativeIdentitySnapshot>;
+
+  getDiscoveryStatus(): Promise<NativeDiscoverySnapshot>;
+  requestDiscoveryPermissions(): Promise<NativeDiscoverySnapshot>;
+  startDiscovery(): Promise<NativeDiscoverySnapshot>;
+  stopDiscovery(): Promise<NativeDiscoverySnapshot>;
+  readonly onDiscoveryStateChanged: CodegenTypes.EventEmitter<NativeDiscoverySnapshot>;
 }
 
 export default TurboModuleRegistry.get<Spec>('GhostNet');

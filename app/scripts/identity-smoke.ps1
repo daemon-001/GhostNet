@@ -45,10 +45,18 @@ function Tap([string]$desc) {
     $node = Get-Nodes | Where-Object { $_.'content-desc' -eq $desc } | Select-Object -First 1
     if (-not $node) { Write-Host "MISSING element '$desc'"; return $false }
     $m = [regex]::Match($node.bounds, '\[(\d+),(\d+)\]\[(\d+),(\d+)\]')
+    if (-not $m.Success -or [int]$m.Groups[3].Value -le [int]$m.Groups[1].Value -or [int]$m.Groups[4].Value -le [int]$m.Groups[2].Value) {
+        Write-Host "OFFSCREEN element '$desc': scroll it into view before retrying. No tap was sent."
+        return $false
+    }
     Invoke-Adb shell input tap (([int]$m.Groups[1].Value + [int]$m.Groups[3].Value) / 2) (([int]$m.Groups[2].Value + [int]$m.Groups[4].Value) / 2) | Out-Null
     return $true
 }
-function Get-Fingerprint { Get-Texts | Where-Object { $_ -match '^([0-9A-F]{4} ){7}[0-9A-F]{4}$' } | Select-Object -First 1 }
+function Get-Fingerprint {
+    $nodes = Get-Nodes
+    if ($nodes | Where-Object { $_.'content-desc' -eq 'Identity tab' }) { Tap 'Identity tab' | Out-Null }
+    Get-Texts | Where-Object { $_ -match '^([0-9A-F]{4} ){7}[0-9A-F]{4}$' } | Select-Object -First 1
+}
 function Launch { Invoke-Adb shell am start -n "$pkg/.MainActivity" | Out-Null; Start-Sleep -Seconds 15 }
 
 if ($CleanInstall) { Invoke-Adb uninstall $pkg 2>$null | Out-Null }

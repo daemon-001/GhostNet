@@ -3,6 +3,7 @@ import {
   createIdentity,
   getIdentity,
   resetIdentity,
+  setDisplayName,
   subscribeToIdentityState,
 } from '../native/identity';
 import type { IdentitySnapshot } from '../native/identity';
@@ -21,6 +22,7 @@ type IdentityStore = {
   refresh: () => Promise<void>;
   create: (displayName: string) => Promise<void>;
   reset: () => Promise<void>;
+  rename: (displayName: string) => Promise<void>;
   clearError: () => void;
 };
 
@@ -63,6 +65,7 @@ export const useIdentityStore = create<IdentityStore>((set, get) => {
     },
     create: displayName => act(() => createIdentity(displayName)),
     reset: () => act(() => resetIdentity()),
+    rename: displayName => act(() => setDisplayName(displayName)),
     clearError: () => set({ errorCode: null }),
   };
 });

@@ -24,7 +24,12 @@ export function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.base, styles[variant], disabled ? styles.disabled : null]}
+      style={({ pressed }) => [
+        styles.base,
+        styles[variant],
+        disabled ? styles.disabled : null,
+        pressed && !disabled ? styles.pressed : null,
+      ]}
     >
       <Text
         style={[
@@ -40,10 +45,10 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: 8,
+    borderRadius: 16,
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    minHeight: 48,
+    paddingVertical: 16,
+    minHeight: 56,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -51,10 +56,11 @@ const styles = StyleSheet.create({
   secondary: {
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: colors.textMuted,
+    borderColor: colors.border,
   },
   danger: { backgroundColor: colors.danger },
   disabled: { opacity: 0.5 },
+  pressed: { opacity: 0.76 },
   text: { color: colors.onAccent, fontSize: 16, fontWeight: '600' },
   secondaryText: { color: colors.text },
 });

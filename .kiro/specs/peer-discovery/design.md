@@ -1,5 +1,7 @@
 # Design: Peer Discovery
 
+Implementation note (2026-11-26): the foreground discovery slice is documented in `../network-experience/design.md`. Its narrow `DiscoveryTransport` does not yet implement the full connection/frame adapter below. Session-scoped random aliases, service-data UUID filtering, a 60-second session limit, and foreground-only operation are the current decisions; GATT/HELLO remains planned.
+
 ## Components (`:ghostnet-core`)
 
 - `PeerManager`: owns peer table, aging, connection cap, tie-break. Consumes `TransportAdapter`s via `AdapterRegistry`. No Android imports.

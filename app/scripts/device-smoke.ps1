@@ -19,18 +19,31 @@ function Get-UiNodes {
 }
 
 function Tap-ByDescription([string]$desc) {
-    $ui = Get-UiNodes
-    $node = $ui.SelectNodes("//node") | Where-Object { $_.'content-desc' -eq $desc } | Select-Object -First 1
-    if (-not $node) { throw "Element with accessibility label '$desc' not found" }
-    $m = [regex]::Match($node.bounds, '\[(\d+),(\d+)\]\[(\d+),(\d+)\]')
-    $x = ([int]$m.Groups[1].Value + [int]$m.Groups[3].Value) / 2
-    $y = ([int]$m.Groups[2].Value + [int]$m.Groups[4].Value) / 2
-    Invoke-Adb shell input tap $x $y | Out-Null
+    for ($attempt = 0; $attempt -lt 4; $attempt++) {
+        $focus = (Invoke-Adb shell dumpsys window | Select-String 'mCurrentFocus=' | Select-Object -First 1).Line
+        if ($focus -notmatch 'com\.daemon\.ghostnet/') { throw 'GhostNet must be focused before sending input' }
+        $ui = Get-UiNodes
+        $nodes = $ui.SelectNodes("//node") | Where-Object { $_.package -eq 'com.daemon.ghostnet' }
+        $node = $nodes | Where-Object { $_.'content-desc' -eq $desc } | Select-Object -First 1
+        if ($node) {
+            $m = [regex]::Match($node.bounds, '\[(\d+),(\d+)\]\[(\d+),(\d+)\]')
+            if ($m.Success -and [int]$m.Groups[3].Value -gt [int]$m.Groups[1].Value -and [int]$m.Groups[4].Value -gt [int]$m.Groups[2].Value) {
+                Invoke-Adb shell input tap (([int]$m.Groups[1].Value + [int]$m.Groups[3].Value) / 2) (([int]$m.Groups[2].Value + [int]$m.Groups[4].Value) / 2) | Out-Null
+                return
+            }
+        }
+        $scroll = $nodes | Where-Object { $_.class -eq 'android.widget.ScrollView' } | Select-Object -First 1
+        if (-not $scroll) { break }
+        $b = [regex]::Matches($scroll.bounds, '\d+') | ForEach-Object { [int]$_.Value }
+        $x = [int]($b[0] + ($b[2] - $b[0]) * 0.92)
+        Invoke-Adb shell input swipe $x ([int]($b[1] + ($b[3] - $b[1]) * 0.85)) $x ([int]($b[1] + ($b[3] - $b[1]) * 0.3)) 400 | Out-Null
+    }
+    throw "Visible element with accessibility label '$desc' not found"
 }
 
 function Show-Text {
     $ui = Get-UiNodes
-    $ui.SelectNodes("//node") | ForEach-Object { $_.text } | Where-Object { $_ } | ForEach-Object { "  $_" }
+    $ui.SelectNodes("//node") | Where-Object { $_.package -eq 'com.daemon.ghostnet' } | ForEach-Object { $_.text } | Where-Object { $_ } | ForEach-Object { "  $_" }
 }
 
 Invoke-Adb install -r $Apk | Out-Null
@@ -39,6 +52,8 @@ Invoke-Adb shell am force-stop com.daemon.ghostnet
 Invoke-Adb shell am start -n com.daemon.ghostnet/.MainActivity | Out-Null
 Start-Sleep -Seconds 20
 "After launch:"; Show-Text
+Tap-ByDescription "Identity tab"
+Tap-ByDescription "Open diagnostics"
 Tap-ByDescription "Run bridge self-test"; Start-Sleep -Seconds 3
 Tap-ByDescription "Test error path"; Start-Sleep -Seconds 3
 "After self-test and error-path taps:"; Show-Text

@@ -1,6 +1,6 @@
 # Spec: Peer Discovery (Milestone 2)
 
-Status: **Draft for review. Do not implement until approved.** Depends on: device-identity (READY).
+Status: **M2a foreground discovery implemented; full M2 incomplete.** The user authorized development continuation on 2026-11-26. Implemented slice and deviations: `../network-experience/`. GATT/HELLO, connections, and physical-radio acceptance remain open. Depends on: device-identity (READY).
 
 ## Goal
 

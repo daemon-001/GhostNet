@@ -5,7 +5,7 @@ import { Button } from '../components/Button';
 import { describeIdentityError } from '../native/identity';
 import { useIdentityStore } from '../state/identityStore';
 import { colors } from '../theme/colors';
-import { FoundationScreen } from './FoundationScreen';
+import { AppShell } from './AppShell';
 import { KeyUnavailableScreen } from './KeyUnavailableScreen';
 import { OnboardingScreen } from './OnboardingScreen';
 
@@ -49,7 +49,7 @@ export function IdentityGate(): React.JSX.Element {
         </Centered>
       );
     case 'READY':
-      return <FoundationScreen identity={snapshot} />;
+      return <AppShell identity={snapshot} />;
   }
 }
 

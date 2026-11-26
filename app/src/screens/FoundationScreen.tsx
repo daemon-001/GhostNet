@@ -8,8 +8,8 @@ import {
   subscribeToBridgeEvents,
 } from '../native/ghostnet';
 import type { EngineInfo } from '../native/ghostnet';
-import type { IdentitySnapshot } from '../native/identity';
-import { IdentityCard } from '../components/IdentityCard';
+import { PageHeading } from '../components/ScreenUI';
+import { layout } from '../theme/tokens';
 import { colors } from '../theme/colors';
 
 type CheckState =
@@ -36,14 +36,9 @@ function makeNonce(): string {
 }
 
 /**
- * Home screen for Milestones 0 and 1. Shows only facts the native module actually returned.
- * No peers, radios, or messaging exist yet, and the screen says so.
+ * Developer diagnostics reached from Identity. Reports actual native call and event results.
  */
-export function FoundationScreen({
-  identity,
-}: {
-  identity: IdentitySnapshot;
-}): React.JSX.Element {
+export function FoundationScreen(): React.JSX.Element {
   const [info, setInfo] = useState<EngineInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [callCheck, setCallCheck] = useState<CheckState>({ status: 'idle' });
@@ -118,24 +113,13 @@ export function FoundationScreen({
   }, []);
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView edges={[]} style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={styles.title}>
-          GhostNet
-        </Text>
-        <Text style={styles.subtitle}>
-          Foundation build (Milestones 0 and 1)
-        </Text>
-
-        <IdentityCard snapshot={identity} />
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Not implemented yet</Text>
-          <Text style={styles.body}>
-            Peer discovery, messaging, and relaying do not exist in this build.
-            Nothing on this screen reports nearby devices or connectivity.
-          </Text>
-        </View>
+        <PageHeading
+          eyebrow="REAL CHECKS. REAL RESULTS."
+          title="Under the hood."
+          detail="Check the native engine and bridge on this device. These checks don’t test radio connectivity."
+        />
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Native engine</Text>
@@ -170,16 +154,24 @@ export function FoundationScreen({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Run bridge self-test"
+              disabled={callCheck.status === 'running'}
               onPress={runSelfTest}
-              style={styles.button}
+              style={({ pressed }) => [
+                styles.button,
+                pressed ? styles.pressed : null,
+              ]}
             >
               <Text style={styles.buttonText}>Run self-test</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Test error path"
+              disabled={errorCheck.status === 'running'}
               onPress={runErrorPath}
-              style={styles.button}
+              style={({ pressed }) => [
+                styles.button,
+                pressed ? styles.pressed : null,
+              ]}
             >
               <Text style={styles.buttonText}>Test error path</Text>
             </Pressable>
@@ -192,14 +184,20 @@ export function FoundationScreen({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 20, gap: 16 },
-  title: { color: colors.text, fontSize: 32, fontWeight: '700' },
-  subtitle: { color: colors.textMuted, fontSize: 16 },
+  content: {
+    padding: 24,
+    gap: 24,
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    alignSelf: 'center',
+  },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 16,
-    gap: 8,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 20,
+    gap: 12,
   },
   cardTitle: { color: colors.text, fontSize: 18, fontWeight: '600' },
   body: { color: colors.text, fontSize: 16 },
@@ -213,4 +211,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonText: { color: colors.onAccent, fontSize: 16, fontWeight: '600' },
+  pressed: { opacity: 0.65 },
 });

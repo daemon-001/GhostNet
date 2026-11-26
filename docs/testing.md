@@ -77,3 +77,54 @@ Record device model, Android version, build type, and the script output for each
 | 2026-11-15 | same | same | debug | `identity-smoke.ps1` (first version) | **Invalid run.** The notification shade was open, so UI dumps were empty. The old script then typed `SmokeTest` and sent Escape and Home key events to the system UI. It found no tap targets, so no taps were sent. The script has since been fixed (below). No result recorded. |
 
 Script fixes after that run: default mode no longer uninstalls (owner's identity kept); only GhostNet's own UI nodes are read; every tap, text, or key event is preceded by a check that GhostNet is the focused window, otherwise the script exits with code 2 before sending input.
+
+## Results: Network experience and foreground discovery, M2a (2026-11-26)
+
+Environment: existing Windows/Android Studio toolchain, React Native 0.88.1. AVD `Pixel_7a`, Android 16/API 36, x86_64. No physical phone was connected for this milestone. The saved emulator snapshot initially left ADB unauthorized; a cold boot with `-no-snapshot-load` restored access without wiping app data.
+
+| Executed check | Result |
+| --- | --- |
+| `npm run typecheck` | Passed. |
+| `npm run lint` | Passed with no JS warnings after moving static icon dimensions into styles. |
+| `npm run format:check` | Passed. |
+| `npm test -- --runInBand --silent` | 34 tests in 4 suites, all passed. Includes permission timing/denial, no automatic scan, native rename, message-development disclosure, malformed discovery data, event removal, and repeated-tap guarding. |
+| `:ghostnet-core:testDebugUnitTest` | 47 tests in 7 classes, zero failures. Four added tests cover alias payload versions/lengths, deduplication, bounded capacity, and monotonic-clock aging. |
+| `:ghostnet-core:lintDebug` | Passed. One advisory warns that a newer coroutines dependency exists; the existing pinned dependency is retained. |
+| `:app:compileDebugKotlin` | Passed, including the generated TurboModule contract. |
+| `:app:assembleDebug :app:assembleRelease` | Both built successfully, all configured ABIs. Release runs without Metro. Final build also includes a native ghost launcher icon and dark launch screen. |
+| PowerShell parser on updated smoke scripts | No syntax errors. Complete smoke-script reruns were not performed; the flows below were exercised directly with ADB. |
+| `git diff --check` | Passed; only Git's existing LF/CRLF notices were printed. |
+
+### Emulator behavior actually observed
+
+- Created `GhostPilot` through onboarding; no identity was created automatically. The system stores actual Tink/Keystore identity material and returns the fingerprint to the UI.
+- Compared the sample fingerprint before and after repeated `adb install -r` updates of the release APK: unchanged. The background emulator was stopped after the final verification; no Metro server was required.
+- Four tabs render correctly. Nearby, Identity, and diagnostics navigation were exercised; Messages explicitly discloses development status.
+- First discovery action presented Android's Nearby Devices permission dialog. Denying it showed the retry guidance with no scan; subsequently allowing it started a real Android scan session with a countdown and an empty peer list.
+- Captured an active session showing 60 seconds remaining, immediately backgrounded the app, reopened it, and observed `DISCOVERY OFF` and **Find nearby devices**. No automatic resume.
+- Left a new scan in the foreground and checked after 61 seconds: `DISCOVERY OFF` and **Find nearby devices** were shown. The one-minute timeout was observed on the emulator.
+- Measured dark-surface contrast: body text 16.42:1, secondary text 8.00:1, and accent labels 7.56:1. The first primary-button color measured 4.42:1 and was darkened; the final color measures 4.87:1.
+- Identity -> Under the hood: Kotlin call passed with core 0.1.0; native event received; error-path check returned `INVALID_ARGUMENT`.
+- Inspected screenshots at the default 1080x2400 display, approximately 375dp width (984x2100 at the original density), and a wide/short 2100x984 display. Content scrolls with the tab bar in normal layout. Display size was restored afterward.
+- Original ghost and consistent dark violet styling render natively. Dashboard action was moved before metrics and the radar made more compact after inspecting the first screenshot.
+
+Previews: [`onboarding`](previews/onboarding.png), [`network`](previews/network.png), [`nearby scan`](previews/nearby.png), [`small phone`](previews/small-phone.png), [`wide/short layout`](previews/landscape.png). The background-check image records the active scan immediately before backgrounding.
+
+### Still unverified or outside this slice
+
+Two-phone BLE discovery, physical-radio advertising reception, OEM lifecycle/battery behavior, permanent-denial recovery via Settings, Bluetooth shutdown/revocation mid-session, largest system text size, and the reduced-motion OS toggle still require device checks. Reduced-motion/background handling is implemented in the radar; its OS toggle was not exercised in this run. GATT connections, handshake/trust, encrypted messaging, relay, and emergency broadcast do not exist yet. No light theme is implemented.
+
+## Windows runners (2026-11-27)
+
+Added the Wellzy-style `build-and-run.bat` and `build-and-save.bat` entry points, backed by `scripts/build-and-run.ps1`. GhostNet additionally needs Metro for Debug; Release bundles JavaScript.
+
+| Check | Result |
+| --- | --- |
+| PowerShell syntax parsing and `git diff --check` | Passed. |
+| `build-and-run.bat -Mode Debug -BuildOnly -NoPause` | Passed: Gradle build, GhostNet package/universal-APK metadata, signature verification, and checksums. No ADB/device needed. |
+| Release signing with a temporary JKS key and separate store/key passwords | Passed: re-signed the existing release APK, verified signature and alignment. The real release keystore was not accessed. |
+| Existing release protection and wrong-password handling | Passed: existing APK remained unchanged; bad credentials left no final APK. |
+| Hidden Metro startup and readiness on a temporary local port | Passed after fixing Windows PowerShell's byte-array response for `/status`; startup failures also clean up their own process. |
+| Metro project-root isolation | Passed: a server for another project root is rejected. Test servers and signing fixtures were cleaned up. |
+
+Device selection/install/launch and interactive signing with the owner's real key were not exercised in this runner check. The new runners preserve installed app data on signing/version mismatches and never uninstall automatically.

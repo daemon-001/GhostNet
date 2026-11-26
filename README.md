@@ -10,7 +10,9 @@ Product and engineering source of truth: [`GHOSTNET_KIRO_BLUEPRINT.md`](GHOSTNET
 | --- | --- |
 | Build foundation (M0): React Native app, Kotlin engine module, typed TurboModule bridge, check scripts | Implemented and tested (emulator). Physical-phone boot **not yet verified**. |
 | Device identity (M1): Ed25519 + X25519 keys via Google Tink, Keystore-wrapped, persisted, fingerprint, onboarding | Implemented and tested (emulator, API 36). Physical phones **not yet verified**. |
-| Peer discovery, messaging, pairing, relay, emergency broadcast, diagnostics | Roadmap (specs in `.kiro/specs/`). Not present in the app. |
+| Premium network experience: onboarding, Network/Nearby/Messages/Identity tabs, ghost/radar visuals, identity editing, native diagnostics | Implemented; current checks in `docs/testing.md`. |
+| Foreground BLE discovery (M2a): balanced scanning and random session broadcasts, permissions, real sightings, expiry, lifecycle cleanup | Experimental. Unit/bridge validation tested; two-phone radio behavior **not yet verified**. |
+| GATT connections, messaging, pairing, relay, emergency broadcast | Roadmap (specs in `.kiro/specs/`). Not present in the app. |
 
 GhostNet is an **experimental prototype**. Do not rely on it for safety-critical communication. It makes no claims of anonymity, guaranteed delivery, or production-grade security.
 
@@ -35,6 +37,22 @@ app/android/ghostnet-core/   Kotlin engine library, no React Native dependency
 - Gradle 9.4.1 is downloaded by the wrapper. AGP 9.2.1 and Kotlin 2.2.0 come from React Native 0.88.1.
 
 ## Build and run
+
+Windows runners (same workflow as Wellzy):
+
+- **`build-and-run.bat`**: choose Debug or Release, select a connected USB/wireless device or running emulator, build, install as an update, and launch. Debug starts/reuses GhostNet's Metro server in the background and forwards its port. Release prompts securely for the release-key passwords.
+- **`build-and-save.bat`**: build Release, sign with the configured release key, and save a verified APK in `releases/`; no device is required and there are no mode/device menus. Existing APKs are preserved.
+
+Both runners find the Android SDK/JDK and install locked JS dependencies if missing. The default release keystore matches Wellzy: `%USERPROFILE%\.keystore\markvii`. Override it with `-KeystorePath "C:\path\release.jks"`; use `-KeyAlias` if needed. Passwords are entered securely, never supplied as command-line arguments. Runner signing uses your release key without changing Gradle's existing test-signing setup. A signing-key mismatch stops installation and preserves the installed app's data.
+
+```powershell
+.\build-and-run.bat -Mode Debug -DeviceSerial emulator-5554 -NoPause
+.\build-and-run.bat -Mode Debug -BuildOnly -NoPause
+.\build-and-run.bat -Mode Debug -MetroPort 8082
+.\build-and-save.bat -KeystorePath "C:\path\release.jks" -KeyAlias release
+```
+
+Debug Metro logs are in `app/metro.runner.out.log` and `app/metro.runner.err.log`. It remains running for Fast Refresh; the runner reuses it on the next launch. Use another `-MetroPort` if a different project already uses port 8081. Release APKs include JavaScript and need no Metro.
 
 ```powershell
 cd app
@@ -76,7 +94,13 @@ If you change `codegenConfig` in `app/package.json` after the first native build
 
 ## Permissions
 
-The release app currently declares **no** runtime permissions and no `INTERNET`. Debug builds add `INTERNET`, `SYSTEM_ALERT_WINDOW`, and `ACCESS_LOCAL_NETWORK` for React Native developer tooling only. Bluetooth permissions arrive with peer discovery (Milestone 2) and will be requested only when you start discovery.
+The release app declares `BLUETOOTH_SCAN` (`neverForLocation`), `BLUETOOTH_ADVERTISE`, and `BLUETOOTH_CONNECT`, requested only when you start discovery. Bluetooth LE is optional so unsupported devices can still use identity. Release still has no `INTERNET`. Debug builds add `INTERNET`, `SYSTEM_ALERT_WINDOW`, and `ACCESS_LOCAL_NETWORK` for React Native developer tooling only.
+
+## Try the current milestone
+
+Create a local identity, then use **Find nearby devices** on Network or Nearby. Allow Nearby Devices when prompted. Enable Bluetooth if needed. A scan lasts one minute and stops when you background the app. Open discovery on a second physical Android phone to look for each other's session aliases. A sighting is unverified and does not establish a connection. Identity contains name editing, the fingerprint, and **Under the hood** diagnostics.
+
+The Messages tab describes the next milestones; this build does not send messages. For judging preparation and honest Kiro evidence, see [`docs/hackathon-demo.md`](docs/hackathon-demo.md).
 
 ## Security and privacy notes
 
