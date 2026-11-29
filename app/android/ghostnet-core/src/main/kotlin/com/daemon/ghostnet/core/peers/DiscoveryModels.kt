@@ -12,6 +12,8 @@ public data class DiscoveredPeer(
     public val rssi: Int,
     public val lastSeenElapsedMs: Long,
     public val state: String,
+    public val displayName: String? = null,
+    public val publicId: String? = null,
 )
 
 public data class DiscoverySnapshot(
@@ -39,8 +41,11 @@ public class PeerTable(private val clock: () -> Long, private val capacity: Int 
     public fun observe(token: String, rssi: Int) {
         if (!token.matches(Regex("[0-9a-f]{16}")) || rssi !in -127..20) return
         if (token !in peers && peers.size >= capacity) return
-        peers[token] = DiscoveredPeer(token, rssi, clock(), "DISCOVERED")
+        val old = peers[token]
+        peers[token] = DiscoveredPeer(token, rssi, clock(), "DISCOVERED", old?.displayName, old?.publicId)
     }
+
+    public fun identify(token: String, name: String, publicId: String) { peers[token]?.let { peers[token] = it.copy(displayName = name, publicId = publicId) } }
 
     public fun snapshot(active: Boolean): List<DiscoveredPeer> {
         val now = clock()

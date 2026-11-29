@@ -1,6 +1,6 @@
 # GhostNet
 
-Android-first, offline-first messaging over nearby radios. Phones pass end-to-end encrypted messages to each other over Bluetooth LE (and later Wi-Fi Direct) with no internet and no server. Hackathon category: Frankenstein.
+Android-first, offline-first messaging over Bluetooth and Wi-Fi. Internet messaging has been removed at the user's request. Nearby phones exchange encrypted private messages and carry packets for saved contacts. Hackathon category: Frankenstein.
 
 Product and engineering source of truth: [`GHOSTNET_KIRO_BLUEPRINT.md`](GHOSTNET_KIRO_BLUEPRINT.md). Decisions: [`docs/decisions/TDR-0001-technical-decisions.md`](docs/decisions/TDR-0001-technical-decisions.md). Risks: [`docs/risk-register.md`](docs/risk-register.md). Tests and results: [`docs/testing.md`](docs/testing.md).
 
@@ -8,11 +8,19 @@ Product and engineering source of truth: [`GHOSTNET_KIRO_BLUEPRINT.md`](GHOSTNET
 
 | Feature | Status |
 | --- | --- |
-| Build foundation (M0): React Native app, Kotlin engine module, typed TurboModule bridge, check scripts | Implemented and tested (emulator). Physical-phone boot **not yet verified**. |
-| Device identity (M1): Ed25519 + X25519 keys via Google Tink, Keystore-wrapped, persisted, fingerprint, onboarding | Implemented and tested (emulator, API 36). Physical phones **not yet verified**. |
-| Premium network experience: onboarding, Network/Nearby/Messages/Identity tabs, ghost/radar visuals, identity editing, native diagnostics | Implemented; current checks in `docs/testing.md`. |
-| Foreground BLE discovery (M2a): balanced scanning and random session broadcasts, permissions, real sightings, expiry, lifecycle cleanup | Experimental. Unit/bridge validation tested; two-phone radio behavior **not yet verified**. |
-| GATT connections, messaging, pairing, relay, emergency broadcast | Roadmap (specs in `.kiro/specs/`). Not present in the app. |
+| Local identity, key protection, onboarding, editable name | Implemented; emulator and physical Pixel Keystore tests. |
+| Premium dark violet UI, real names in Nearby, ghost/radar details | Implemented. A signed identity exchange carries the person's chosen name; random advertising aliases are never used as usernames. |
+| BLE discovery and GATT frame transfer | Implemented, experimental; multi-phone radio acceptance remains unverified. |
+| Connect / Accept pairing, optional full-code identity verification | Implemented; mutual signed consent and negative protocol tests. Accepting a contact saves their key; it does not verify the person. No QR or camera workflow. |
+| Encrypted chat, signed delivery receipts, persisted history, retry/resend | Implemented; native crypto and simulated transport tests. |
+| Store-and-forward relay, queue limits, expiry and relay switch | Implemented; three-node simulation. Physical three-phone acceptance remains unverified. |
+| Per-chat Auto / manual connection picker | Implemented; actual authenticated paths to that peer, preference negotiation, conflict/queue states and heartbeat expiry tested. |
+| Shared Wi-Fi, offline hotspot, Bluetooth Classic, Wi-Fi Direct, Wi-Fi Aware | Implemented, experimental; two-phone hardware/OEM acceptance remains unverified. Capability and permission gates are visible. |
+| Background opt-in | Implemented; Android service limits and OEM acceptance apply. |
+| Public nearby broadcasts, confirmation, mute, rate limits | Implemented. Broadcast text is public, signed, and explicitly unverified. |
+| Room migrations, periodic cleanup, redacted diagnostics export | Implemented through schema 3. Checks and exact results are recorded in `docs/testing.md`. |
+
+The current implementation contract is [adaptive connections](.kiro/specs/adaptive-connections/design.md), extending [mesh completion](.kiro/specs/mesh-completion/design.md). Decisions are recorded in TDR sections 13–14. App 1.2 / core 0.4.0 retains wire protocol 2 and migrates Room to schema 3. Install this build on both phones for the new consent and mode controls.
 
 GhostNet is an **experimental prototype**. Do not rely on it for safety-critical communication. It makes no claims of anonymity, guaranteed delivery, or production-grade security.
 
@@ -26,6 +34,7 @@ app/                 React Native (TypeScript) app
 app/src/             UI only: screens, components, state, native bridge wrapper
 app/android/app/     Android host app + thin Kotlin bridge (com.daemon.ghostnet.bridge)
 app/android/ghostnet-core/   Kotlin engine library, no React Native dependency
+server/              archived optional broker; no active app integration
 ```
 
 ## Requirements (verified on the development machine)
@@ -64,7 +73,7 @@ adb reverse tcp:8081 tcp:8081
 adb shell am start -n com.daemon.ghostnet/.MainActivity
 ```
 
-Release APK (bundles JS, no Metro, no `INTERNET` permission):
+Release APK (bundles JS, no Metro):
 
 ```powershell
 cd app\android
@@ -94,20 +103,43 @@ If you change `codegenConfig` in `app/package.json` after the first native build
 
 ## Permissions
 
-The release app declares `BLUETOOTH_SCAN` (`neverForLocation`), `BLUETOOTH_ADVERTISE`, and `BLUETOOTH_CONNECT`, requested only when you start discovery. Bluetooth LE is optional so unsupported devices can still use identity. Release still has no `INTERNET`. Debug builds add `INTERNET`, `SYSTEM_ALERT_WINDOW`, and `ACCESS_LOCAL_NETWORK` for React Native developer tooling only.
+Bluetooth modes request Nearby Devices permissions when used. Hotspot, Wi-Fi Direct and Wi-Fi Aware require Android 13+ and request `NEARBY_WIFI_DEVICES` at use; unsupported phones retain available modes. Shared Wi-Fi does not require Bluetooth permission. Android may require Location Mode for Wi-Fi service discovery; GhostNet requests no location access and reads no coordinates. There is no camera permission.
+
+Release declares normal socket/network/Wi-Fi permissions. No Internet messaging client, public endpoint, account system or analytics is configured. The normal INTERNET permission remains necessary for local TCP sockets. The connected-device foreground service runs only after opting into background connections. Radios are optional hardware. Debug adds developer-tooling permissions.
 
 ## Try the current milestone
 
-Create a local identity, then use **Find nearby devices** on Network or Nearby. Allow Nearby Devices when prompted. Enable Bluetooth if needed. A scan lasts one minute and stops when you background the app. Open discovery on a second physical Android phone to look for each other's session aliases. A sighting is unverified and does not establish a connection. Identity contains name editing, the fingerprint, and **Under the hood** diagnostics.
+1. Install the updated build on both phones, preserving the signing key used for the existing installation. Create a name or keep your existing identity; the database upgrade preserves it.
+2. Tap **Find nearby devices** on both phones and allow Nearby Devices. Scans last one minute. After a connection, Nearby shows the name set on the other phone. Before that, it says **Nearby phone** / **Learning their name…**. Renaming in Identity updates live peers.
+3. Tap **Connect** on one phone and **Accept** on the other. Open Messages once both have accepted. For stronger identity checking, open contact details → **Identity details** and compare the entire live code on both phones, then confirm on each. A chosen name is a label, not identity verification.
+4. Open Messages and send text. **Queued**, **Sent to a nearby phone**, **Accepted by a relay**, and **Delivered** have distinct meanings. Only the intended recipient's signed receipt produces Delivered. Offline messages wait for a route; failed/expired messages have an explicit resend action.
+5. For relay testing, first pair A with C, then disconnect A/C. Pair B with A or C and connect A/B plus B/C. Avoid a direct A/C link during the test. See the physical acceptance procedure in `docs/testing.md`.
+6. Expand **Connections** in Nearby, or **Manage connections** in the chat picker. Start the desired adapters on both phones. Shared Wi-Fi discovers GhostNet on the same reachable LAN; router client isolation can block it. Hotspot can invite an existing connected contact with encrypted credentials, or join using the host's Wi-Fi details. Classic uses Android's discoverability/bonding dialog. Direct and Aware require supported Android hardware and may conflict with other Wi-Fi modes.
+7. Network → nearby broadcasts offers a separate public-report flow with review and explicit send confirmation. Identity → Network controls contains relay, mute, and background opt-in. Identity → Under the hood contains measured counters and user-initiated redacted sharing.
 
-The Messages tab describes the next milestones; this build does not send messages. For judging preparation and honest Kiro evidence, see [`docs/hackathon-demo.md`](docs/hackathon-demo.md).
+By default, leaving the app stops radios and links. Background opt-in can keep existing connections active through an Android connected-device service; it does not create unlimited scans, bypass Doze, or restart a force-stopped app. For judging preparation and factual Kiro evidence, see [`docs/hackathon-demo.md`](docs/hackathon-demo.md).
+
+## Auto and manual connections
+
+The chat's connection pill opens Auto plus six local modes. A manual option is enabled only after that specific peer has an authenticated live path and supports preference negotiation. Being connected to a router alone never makes a peer online.
+
+Auto prefers shared Wi-Fi, hotspot, Wi-Fi Direct, Wi-Fi Aware, Bluetooth Classic, then Bluetooth LE among usable paths. This is a transport priority, not a measured throughput claim. Losing a path lets Auto choose another; half-open negotiated links expire through signed heartbeats. A fixed selection on either phone restricts both directions. Conflicting fixed choices queue messages and ask the users to agree. Manual modes are direct-only and never silently fall back through another mode or relay. Auto retains store-and-forward when no agreed direct path exists.
+
+## Discovery and automatic recovery
+
+Nearby exposes six mode switches without opening a chat: Local Wi-Fi, Hotspot, Wi-Fi Direct, Wi-Fi Aware, Bluetooth Classic and BLE. A peer's **Live** badge means an authenticated path exists. **Searching** means both phones enabled that mode; it does not prove that a shared network or OS connection has been established. Expand a peer for hotspot invitations and advanced setup.
+
+Enabled choices persist locally. Active discovery uses bounded windows and retries; LAN also watches Wi-Fi network changes. Explicitly stopping a mode disables its retries. Default backgrounding releases radios and resumes choices on return to the app; continuous background work still needs the existing opt-in service. Android reconnection and radio timeouts apply, so recovery is not promised to be instantaneous.
+
+The previous self-hosted Internet client and controls have been removed. Schema 4 retires obsolete Internet preferences without dropping identities, verified contacts, message history or queues. Historical server source and tests are retained in `server/` as archived work.
 
 ## Security and privacy notes
 
-- Identity keys are generated with Google Tink 1.24.0: Ed25519 (signing) and HPKE DHKEM-X25519/HKDF-SHA256/AES-256-GCM (encryption, for later milestones).
+- Identity keys are generated with Google Tink 1.24.0: Ed25519 (signing) and HPKE DHKEM-X25519/HKDF-SHA256/AES-256-GCM (private-message encryption).
 - Key sets are stored encrypted with an AES-256-GCM key held in Android Keystore, in no-backup storage. Backup and device-to-device transfer of app data are disabled.
 - Private keys never reach JavaScript. Logs go through a redacting logger that can only output event names and stable codes.
 - If the Keystore key is lost, the app shows "Identity keys unavailable" and never creates a replacement on its own.
+- Message bodies are AEAD-encrypted before entering Room. Names, trust, public IDs, timestamps, and routing metadata are not database-encrypted. Static recipient keys do not provide forward secrecy. See the [threat model](docs/threat-model.md).
 
 ## Kiro usage
 

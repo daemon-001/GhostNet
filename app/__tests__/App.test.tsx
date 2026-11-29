@@ -7,6 +7,14 @@ import ReactTestRenderer from 'react-test-renderer';
 import App from '../App';
 import { useIdentityStore } from '../src/state/identityStore';
 import { useDiscoveryStore } from '../src/state/discoveryStore';
+import { useMeshStore } from '../src/state/meshStore';
+import type { NativeMeshSnapshot } from '../src/native/NativeGhostNet';
+import {
+  BLE_CONNECTION,
+  IDLE_CONNECTIONS,
+} from '../test-utils/connectionFixtures';
+import { useConnectionsStore } from '../src/state/connectionsStore';
+import { useChatDrafts } from '../src/state/chatDrafts';
 
 const mockNative = {
   getEngineInfo: jest.fn(),
@@ -22,6 +30,33 @@ const mockNative = {
   startDiscovery: jest.fn(),
   stopDiscovery: jest.fn(),
   onDiscoveryStateChanged: jest.fn(),
+  getMeshState: jest.fn(),
+  getMessages: jest.fn(),
+  onMeshStateChanged: jest.fn(),
+  confirmPeer: jest.fn(),
+  sendMessage: jest.fn(),
+  resendMessage: jest.fn(),
+  sendEmergency: jest.fn(),
+  configureMesh: jest.fn(),
+  createPairingQr: jest.fn(),
+  scanPairingQr: jest.fn(),
+  getDiagnostics: jest.fn(),
+  getWifiState: jest.fn(),
+  onWifiStateChanged: jest.fn(),
+  requestWifiPermissions: jest.fn(),
+  startWifiDiscovery: jest.fn(),
+  connectWifiPeer: jest.fn(),
+  stopWifi: jest.fn(),
+  getConnectionsState: jest.fn(),
+  onConnectionsStateChanged: jest.fn(),
+  startConnection: jest.fn(),
+  stopConnection: jest.fn(),
+  setConnectionMode: jest.fn(),
+  connectContact: jest.fn(),
+  connectClassicPeer: jest.fn(),
+  inviteToHotspot: jest.fn(),
+  acceptHotspotInvite: jest.fn(),
+  joinHotspot: jest.fn(),
 };
 
 jest.mock('../src/native/NativeGhostNet', () => ({
@@ -44,6 +79,33 @@ const READY = {
   fingerprint: '1D8F 52D3 EC81 AC02 CD97 CB32 8152 3BE4',
   identityVersion: 1,
   createdAtEpochMs: 1_700_000_000_000,
+};
+const EMPTY_MESH: NativeMeshSnapshot = {
+  loaded: true,
+  peers: [],
+  messages: [],
+  relayEnabled: true,
+  emergencyMuted: false,
+  backgroundEnabled: false,
+  queued: 0,
+  relayed: 0,
+  received: 0,
+  rejected: 0,
+  rejectionCode: '',
+  errorCode: '',
+  broadcastWaitSeconds: 0,
+};
+const PEER = {
+  ...BLE_CONNECTION,
+  id: 'cd'.repeat(32),
+  name: 'Mira',
+  fingerprint: 'ABCD '.repeat(7) + 'ABCD',
+  trust: 'UNVERIFIED',
+  connected: true,
+  transport: 'Bluetooth LE',
+  comparisonCode: '1234 '.repeat(7) + '1234',
+  confirmedLocal: false,
+  confirmedRemote: false,
 };
 
 type Renderer = ReactTestRenderer.ReactTestRenderer;
@@ -84,6 +146,25 @@ beforeEach(() => {
   mockNative.onBridgeEvent.mockReturnValue({ remove: jest.fn() });
   mockNative.onIdentityStateChanged.mockReturnValue({ remove: jest.fn() });
   mockNative.onDiscoveryStateChanged.mockReturnValue({ remove: jest.fn() });
+  mockNative.onMeshStateChanged.mockReturnValue({ remove: jest.fn() });
+  mockNative.getMeshState.mockResolvedValue(EMPTY_MESH);
+  mockNative.connectContact.mockImplementation((id: string, accept: boolean) =>
+    Promise.resolve({
+      ...EMPTY_MESH,
+      peers: [{ ...PEER, id, confirmedLocal: accept }],
+    }),
+  );
+  mockNative.getConnectionsState.mockResolvedValue(IDLE_CONNECTIONS);
+  mockNative.onConnectionsStateChanged.mockReturnValue({ remove: jest.fn() });
+  mockNative.onWifiStateChanged.mockReturnValue({ remove: jest.fn() });
+  mockNative.getWifiState.mockResolvedValue({
+    state: 'UNSUPPORTED',
+    peers: [],
+    errorCode: '',
+    remainingSeconds: 0,
+  });
+  mockNative.createPairingQr.mockResolvedValue('data:image/png;base64,test');
+  mockNative.getMessages.mockResolvedValue({ messages: [], nextCursor: '' });
   mockNative.getDiscoveryStatus.mockResolvedValue({
     state: 'IDLE',
     advertising: false,
@@ -97,6 +178,13 @@ beforeEach(() => {
   });
   useIdentityStore.setState({ snapshot: null, errorCode: null, busy: false });
   useDiscoveryStore.setState({ snapshot: null, errorCode: null, busy: false });
+  useMeshStore.setState({ snapshot: null, errorCode: null, busy: false });
+  useConnectionsStore.setState({
+    snapshot: null,
+    errorCode: null,
+    busy: false,
+  });
+  useChatDrafts.getState().clear();
 });
 
 test('shows a loading state until Kotlin reports the identity', async () => {
@@ -109,7 +197,7 @@ test('fresh install shows onboarding and creates no identity by itself', async (
   mockNative.getIdentity.mockResolvedValue({ state: 'UNINITIALIZED' });
   const renderer = await render();
   expect(text(renderer)).toContain('Create your identity');
-  expect(text(renderer)).toContain('Secure messaging is in development');
+  expect(text(renderer)).toContain('Both people accept before messaging');
   expect(mockNative.createIdentity).not.toHaveBeenCalled();
 });
 
@@ -238,12 +326,171 @@ test('denied permission does not start discovery or create peers', async () => {
   expect(text(renderer)).not.toContain('dBm');
 });
 
-test('messages clearly disclose their development status', async () => {
+test('empty messages explain pairing without fake conversations', async () => {
   mockNative.getIdentity.mockResolvedValue(READY);
   const renderer = await render();
   await press(renderer, 'Messages tab');
-  expect(text(renderer)).toContain('IN DEVELOPMENT');
-  expect(text(renderer)).toContain('No messages are sent by this build');
+  expect(text(renderer)).toContain('A quiet beginning');
+  expect(text(renderer)).toContain('accept the connection on both phones');
+});
+
+test('Nearby shows the chosen username rather than the random radio alias', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({ ...EMPTY_MESH, peers: [PEER] });
+  mockNative.getDiscoveryStatus.mockResolvedValue({
+    state: 'DISCOVERING',
+    advertising: true,
+    canAdvertise: true,
+    remainingSeconds: 50,
+    peers: [
+      {
+        token: '1b40aabbccddeeff',
+        rssi: -60,
+        lastSeenElapsedMs: 100,
+        state: 'DISCOVERED',
+        displayName: 'Mira',
+        publicId: PEER.id,
+      },
+    ],
+  });
+  const renderer = await render();
+  await press(renderer, 'Nearby tab');
+  expect(text(renderer)).toContain('Mira');
+  expect(text(renderer)).not.toContain('Ghost 1b40');
+  expect(text(renderer)).toContain('Connect with Mira');
+  expect(mockNative.connectContact).not.toHaveBeenCalled();
+  await press(renderer, 'Connect with Mira');
+  expect(mockNative.connectContact).toHaveBeenCalledWith(PEER.id, true);
+  expect(text(renderer)).not.toContain(PEER.comparisonCode);
+  expect(mockNative.createPairingQr).not.toHaveBeenCalled();
+  expect(mockNative.confirmPeer).not.toHaveBeenCalled();
+});
+
+test('pairing confirmation sends the exact live comparison code', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({ ...EMPTY_MESH, peers: [PEER] });
+  mockNative.confirmPeer.mockResolvedValue({
+    ...EMPTY_MESH,
+    peers: [{ ...PEER, confirmedLocal: true }],
+  });
+  const renderer = await render();
+  await press(renderer, 'Nearby tab');
+  await press(renderer, 'Connect with Mira');
+  await press(renderer, 'Show identity details');
+  await press(renderer, 'The codes match — verify identity');
+  expect(mockNative.confirmPeer).toHaveBeenCalledWith(
+    PEER.id,
+    PEER.comparisonCode,
+    true,
+  );
+  expect(useMeshStore.getState().snapshot?.peers[0].trust).toBe('UNVERIFIED');
+});
+
+test('private message creation uses native send and retains text on failure', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({
+    ...EMPTY_MESH,
+    peers: [{ ...PEER, trust: 'TRUSTED' }],
+  });
+  mockNative.sendMessage.mockRejectedValue(
+    Object.assign(new Error('x'), { code: 'STORAGE_FAILURE' }),
+  );
+  const renderer = await render();
+  await press(renderer, 'Messages tab');
+  await press(renderer, 'Open conversation with Mira');
+  await ReactTestRenderer.act(async () => {
+    byLabel(renderer, 'Message').props.onChangeText('Hello offline');
+  });
+  await press(renderer, 'Send message');
+  expect(mockNative.sendMessage).toHaveBeenCalledWith(PEER.id, 'Hello offline');
+  expect(byLabel(renderer, 'Message').props.value).toBe('Hello offline');
+});
+
+test('chat focuses on the conversation and offers only verified online manual paths', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({
+    ...EMPTY_MESH,
+    peers: [{ ...PEER, trust: 'TRUSTED' }],
+  });
+  mockNative.setConnectionMode.mockResolvedValue({
+    ...EMPTY_MESH,
+    peers: [{ ...PEER, trust: 'TRUSTED', preference: 'BLE' }],
+  });
+  const renderer = await render();
+  await press(renderer, 'Messages tab');
+  await press(renderer, 'Open conversation with Mira');
+  expect(
+    renderer.root.findAll(node => node.props.accessibilityRole === 'tablist'),
+  ).toHaveLength(0);
+  expect(
+    renderer.root.findAll(
+      node => node.props.accessibilityLabel === 'Open your identity',
+    ),
+  ).toHaveLength(0);
+  await press(renderer, 'Choose chat connection');
+  expect(byLabel(renderer, 'Use Bluetooth LE').props.disabled).toBe(false);
+  expect(byLabel(renderer, 'Use Local Wi-Fi').props.disabled).toBe(true);
+  await press(renderer, 'Use Bluetooth LE');
+  expect(mockNative.setConnectionMode).toHaveBeenCalledWith(PEER.id, 'BLE');
+});
+
+test('incoming consent has an explicit Accept action and makes no automatic trust call', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({
+    ...EMPTY_MESH,
+    peers: [{ ...PEER, confirmedRemote: true }],
+  });
+  mockNative.connectContact.mockResolvedValue({
+    ...EMPTY_MESH,
+    peers: [
+      {
+        ...PEER,
+        confirmedRemote: true,
+        confirmedLocal: true,
+        trust: 'TRUSTED',
+      },
+    ],
+  });
+  const renderer = await render();
+  await press(renderer, 'Messages tab');
+  expect(mockNative.connectContact).not.toHaveBeenCalled();
+  await press(renderer, 'Accept Mira');
+  expect(mockNative.connectContact).toHaveBeenCalledWith(PEER.id, true);
+  expect(useMeshStore.getState().snapshot?.peers[0].identityVerified).toBe(
+    false,
+  );
+});
+
+test('opening contact details and returning to chat preserves a draft', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({
+    ...EMPTY_MESH,
+    peers: [{ ...PEER, trust: 'TRUSTED' }],
+  });
+  const renderer = await render();
+  await press(renderer, 'Messages tab');
+  await press(renderer, 'Open conversation with Mira');
+  await ReactTestRenderer.act(async () =>
+    byLabel(renderer, 'Message').props.onChangeText('Keep this draft'),
+  );
+  await press(renderer, 'View contact details');
+  await press(renderer, 'Back');
+  expect(byLabel(renderer, 'Message').props.value).toBe('Keep this draft');
+});
+
+test('broadcasts require review and a separate explicit confirmation', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.sendEmergency.mockResolvedValue(EMPTY_MESH);
+  const renderer = await render();
+  await press(renderer, 'Open nearby broadcasts');
+  await ReactTestRenderer.act(async () => {
+    byLabel(renderer, 'Broadcast text').props.onChangeText('Meet at the gate');
+  });
+  await press(renderer, 'Review broadcast');
+  expect(mockNative.sendEmergency).not.toHaveBeenCalled();
+  expect(text(renderer)).toContain('PUBLIC · NOT ENCRYPTED');
+  await press(renderer, 'Confirm public broadcast');
+  expect(mockNative.sendEmergency).toHaveBeenCalledWith('Meet at the gate');
 });
 
 test('saving a display name uses the native identity operation', async () => {
@@ -271,4 +518,26 @@ test('identity load failure offers a retry', async () => {
   mockNative.getIdentity.mockResolvedValue({ state: 'UNINITIALIZED' });
   await press(renderer, 'Try again');
   expect(text(renderer)).toContain('Create your identity');
+});
+
+test('Nearby enables a local mode without entering chat or exposing Internet', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.startConnection.mockResolvedValue({
+    ...IDLE_CONNECTIONS,
+    enabledModes: ['LOCAL_WIFI'],
+    adapters: IDLE_CONNECTIONS.adapters.map(adapter => ({
+      ...adapter,
+      enabled: adapter.mode === 'LOCAL_WIFI',
+      state: adapter.mode === 'LOCAL_WIFI' ? 'DISCOVERING' : 'IDLE',
+    })),
+  });
+  const renderer = await render();
+  await press(renderer, 'Nearby tab');
+  await press(renderer, 'Enable Local Wi-Fi');
+  expect(mockNative.startConnection).toHaveBeenCalledWith('LOCAL_WIFI');
+  expect(mockNative.requestDiscoveryPermissions).not.toHaveBeenCalled();
+  expect(mockNative.setConnectionMode).not.toHaveBeenCalled();
+  expect(text(renderer)).toContain('auto reconnect');
+  expect(text(renderer)).not.toContain('Internet relay');
+  expect(() => byLabel(renderer, 'Enable Internet')).toThrow();
 });

@@ -1,5 +1,7 @@
 # Design: Mesh Routing
 
+> Historical milestone draft. The implemented protocol 2 contract is [mesh-completion](../mesh-completion/design.md), authorized by the user's 2026-11-28 pending-feature request. TDR section 13 supersedes differing protocol/storage/platform sketches here; current acceptance is tracked in tasks.md and docs/testing.md.
+
 ## Pure core
 
 ```

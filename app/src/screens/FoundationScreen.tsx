@@ -11,6 +11,7 @@ import type { EngineInfo } from '../native/ghostnet';
 import { PageHeading } from '../components/ScreenUI';
 import { layout } from '../theme/tokens';
 import { colors } from '../theme/colors';
+import { MeshDiagnostics } from '../components/MeshDiagnostics';
 
 type CheckState =
   | { status: 'idle' }
@@ -115,6 +116,7 @@ export function FoundationScreen(): React.JSX.Element {
   return (
     <SafeAreaView edges={[]} style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
+        <MeshDiagnostics />
         <PageHeading
           eyebrow="REAL CHECKS. REAL RESULTS."
           title="Under the hood."

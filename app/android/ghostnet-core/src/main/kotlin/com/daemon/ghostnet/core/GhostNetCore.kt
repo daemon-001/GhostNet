@@ -1,15 +1,14 @@
 package com.daemon.ghostnet.core
 
 /**
- * Static facts about the engine build. Milestone 0 exposes only what is true today:
- * no transport, identity, or routing exists yet, so none is reported.
+ * Static facts about the native identity, transport, and messaging engine.
  */
 public object GhostNetCore {
     /** Version of this engine library. Bump when the engine's public behaviour changes. */
-    public const val CORE_VERSION: String = "0.1.0"
+    public const val CORE_VERSION: String = "0.5.0"
 
-    /** Wire protocol version. No packets are produced yet; reserved for Milestone 3. */
-    public const val PROTOCOL_VERSION: Int = 1
+    /** Signed wire envelope version. Public identity encoding remains independently versioned. */
+    public const val PROTOCOL_VERSION: Int = 2
 
     public fun engineInfo(): EngineInfo =
         EngineInfo(coreVersion = CORE_VERSION, protocolVersion = PROTOCOL_VERSION)

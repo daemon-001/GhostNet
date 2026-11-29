@@ -1,9 +1,12 @@
 # Tasks: Diagnostics
 
-- [ ] 1. (M2) `DiagnosticsCounters` and `DiagnosticsSnapshot` with allowlist and redaction test. (DIA-9, 10, 12)
-- [ ] 2. (M2) Snapshot provider for adapters, permissions, discovery, connections. Tests with fakes: zero and "unknown" when nothing happened. (DIA-1 to 4, 8)
-- [ ] 3. (M2) Bridge `getDiagnostics` and `DiagnosticsUpdated`; Diagnostics screen with all states. 
-- [ ] 4. (M3) Wire rejection counters from `PacketValidator`. (DIA-6)
-- [ ] 5. (M5) Add relay queue and pending counts. (DIA-5)
-- [ ] 6. (M7) Export action and final review that every value has a named source. (DIA-11)
-- [ ] 7. Device test: toggle Bluetooth and permissions and record the observed changes.
+Current contract: `../mesh-completion/` and TDR section 13. Native mesh/discovery snapshots supply live summaries; explicit detail/export supplies a redacted measurement snapshot. Session counters reset across process restart.
+
+- [x] OS availability, permission booleans, actual BLE discovery/advertising capabilities and Wi-Fi state.
+- [x] Connected count, queue count, pending own count, protocol/core/app versions and identity state.
+- [x] Session received/relayed/rejected/duplicate counters and per-reason rejection totals.
+- [x] Measured last successful packet exchange by transport; null before any exchange.
+- [x] Explicit allowlist excluding names, IDs, addresses, bodies, QR data and keys; native redaction/empty-measurement test.
+- [x] Premium diagnostics screen, native detail refresh and user-initiated OS share export.
+- [x] Existing bridge self-test call/event/error path remains available.
+- [ ] Physical Bluetooth/Wi-Fi toggles and mid-session permission revocation acceptance.

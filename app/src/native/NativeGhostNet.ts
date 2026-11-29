@@ -41,6 +41,8 @@ export type NativeDiscoveredPeer = {
   rssi: number;
   lastSeenElapsedMs: number;
   state: string;
+  displayName?: string;
+  publicId?: string;
 };
 
 export type NativeDiscoverySnapshot = {
@@ -50,6 +52,84 @@ export type NativeDiscoverySnapshot = {
   peers: NativeDiscoveredPeer[];
   remainingSeconds: number;
   errorCode?: string;
+};
+
+export type NativeMeshPeer = {
+  id: string;
+  name: string;
+  fingerprint: string;
+  trust: string;
+  connected: boolean;
+  transport: string;
+  comparisonCode: string;
+  confirmedLocal: boolean;
+  confirmedRemote: boolean;
+  connections: NativePeerConnection[];
+  preference: string;
+  remotePreference: string;
+  selectedMode: string;
+  connectionState: string;
+  identityVerified: boolean;
+  modeNegotiated: boolean;
+};
+export type NativePeerConnection = {
+  mode: string;
+  label: string;
+  online: boolean;
+  possible: boolean;
+};
+export type NativeConnectionAdapter = {
+  mode: string;
+  enabled: boolean;
+  state: string;
+  errorCode: string;
+  detail: string;
+  inviteCode: string;
+  networkName: string;
+  networkPassword: string;
+  candidates: string[];
+};
+export type NativeConnectionsSnapshot = {
+  adapters: NativeConnectionAdapter[];
+  hotspotOffers: string[];
+  enabledModes: string[];
+};
+
+export type NativeWifiSnapshot = {
+  state: string;
+  peers: string[];
+  errorCode: string;
+  remainingSeconds: number;
+};
+export type NativeMeshMessage = {
+  id: string;
+  peerId: string;
+  sender: string;
+  body: string;
+  createdAt: number;
+  outgoing: boolean;
+  state: string;
+  emergency: boolean;
+  connectionMode: string;
+};
+export type NativeMeshSnapshot = {
+  loaded: boolean;
+  peers: NativeMeshPeer[];
+  messages: NativeMeshMessage[];
+  relayEnabled: boolean;
+  emergencyMuted: boolean;
+  backgroundEnabled: boolean;
+  queued: number;
+  relayed: number;
+  received: number;
+  rejected: number;
+  rejectionCode: string;
+  broadcastWaitSeconds: number;
+  errorCode: string;
+};
+export type NativeMessagePage = {
+  messages: NativeMeshMessage[];
+  nextCursor: string;
 };
 
 export interface Spec extends TurboModule {
@@ -73,6 +153,42 @@ export interface Spec extends TurboModule {
   startDiscovery(): Promise<NativeDiscoverySnapshot>;
   stopDiscovery(): Promise<NativeDiscoverySnapshot>;
   readonly onDiscoveryStateChanged: CodegenTypes.EventEmitter<NativeDiscoverySnapshot>;
+  getMeshState(): Promise<NativeMeshSnapshot>;
+  getMessages(peerId: string, cursor: string): Promise<NativeMessagePage>;
+  sendMessage(peerId: string, text: string): Promise<NativeMeshSnapshot>;
+  resendMessage(messageId: string): Promise<NativeMeshSnapshot>;
+  confirmPeer(
+    peerId: string,
+    comparisonCode: string,
+    accept: boolean,
+  ): Promise<NativeMeshSnapshot>;
+  sendEmergency(text: string): Promise<NativeMeshSnapshot>;
+  configureMesh(
+    relay: boolean,
+    mute: boolean,
+    background: boolean,
+  ): Promise<NativeMeshSnapshot>;
+  getDiagnostics(): Promise<string>;
+  readonly onMeshStateChanged: CodegenTypes.EventEmitter<NativeMeshSnapshot>;
+  connectContact(peerId: string, accept: boolean): Promise<NativeMeshSnapshot>;
+  setConnectionMode(peerId: string, mode: string): Promise<NativeMeshSnapshot>;
+  getConnectionsState(): Promise<NativeConnectionsSnapshot>;
+  startConnection(mode: string): Promise<NativeConnectionsSnapshot>;
+  stopConnection(mode: string): Promise<NativeConnectionsSnapshot>;
+  connectClassicPeer(token: string): Promise<NativeConnectionsSnapshot>;
+  inviteToHotspot(peerId: string): Promise<NativeConnectionsSnapshot>;
+  acceptHotspotInvite(peerId: string): Promise<NativeConnectionsSnapshot>;
+  joinHotspot(
+    ssid: string,
+    password: string,
+  ): Promise<NativeConnectionsSnapshot>;
+  readonly onConnectionsStateChanged: CodegenTypes.EventEmitter<NativeConnectionsSnapshot>;
+  getWifiState(): Promise<NativeWifiSnapshot>;
+  requestWifiPermissions(): Promise<NativeWifiSnapshot>;
+  startWifiDiscovery(): Promise<NativeWifiSnapshot>;
+  connectWifiPeer(token: string): Promise<NativeWifiSnapshot>;
+  stopWifi(): Promise<NativeWifiSnapshot>;
+  readonly onWifiStateChanged: CodegenTypes.EventEmitter<NativeWifiSnapshot>;
 }
 
 export default TurboModuleRegistry.get<Spec>('GhostNet');

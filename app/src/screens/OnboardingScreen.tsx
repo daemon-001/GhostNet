@@ -101,8 +101,7 @@ export function OnboardingScreen(): React.JSX.Element {
             </Text>
           </View>
           <Text style={styles.footnote}>
-            Experimental prototype · Nearby discovery is available. Secure
-            messaging is in development.
+            Experimental prototype · Both people accept before messaging.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>

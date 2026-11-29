@@ -13,9 +13,11 @@ import { colors } from '../theme/colors';
 export function NetworkScreen({
   onNearby,
   onIdentity,
+  onEmergency,
 }: {
   onNearby: () => void;
   onIdentity: () => void;
+  onEmergency: () => void;
 }) {
   const snapshot = useDiscoveryStore(s => s.snapshot);
   const active = snapshot?.state === 'DISCOVERING';
@@ -75,6 +77,24 @@ export function NetworkScreen({
         </Text>
       </View>
       <SectionHeading title="Make a connection" aside="START HERE" />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open nearby broadcasts"
+        onPress={onEmergency}
+        style={({ pressed }) => [
+          styles.action,
+          pressed ? styles.pressed : null,
+        ]}
+      >
+        <Icon name="message" color={colors.emergency} />
+        <View style={styles.actionText}>
+          <Text style={styles.actionTitle}>Nearby broadcasts</Text>
+          <Text style={styles.actionDetail}>
+            Public reports with a limited local reach
+          </Text>
+        </View>
+        <Icon name="arrow" />
+      </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Explore nearby devices"

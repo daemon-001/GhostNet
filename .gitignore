@@ -26,7 +26,7 @@ keystore.properties
 
 # ---- Data pulled from devices ----
 # Treat anything captured from a phone as sensitive (see .kiro/steering/security.md).
-# - Room databases hold own-conversation plaintext, the trust store and identifiers.
+# - Room databases hold encrypted message bodies, the trust store and identifiers.
 # - Heap dumps can contain key material and plaintext.
 # - Bug reports and BLE captures include logs and MAC addresses of nearby
 #   third-party devices.

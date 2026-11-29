@@ -1,15 +1,12 @@
-# Tasks: Mesh Routing (Milestone 5)
+# Tasks: Mesh Routing
 
-Blocked until: messaging M3/M4 complete and decision RTE-10 answered.
+Current contract: `../mesh-completion/` and TDR section 13.
 
-- [x] 1. Record RTE-10 policy in TDR (section 12). Relay-accept ack format still to record.
-- [ ] 2. `RoutingEngine` pure core with effects; unit tests for dedup, hop limit, expiry, no-backward-forward. (RTE-2, 5, 7, 8, 11)
-- [ ] 3. Rate limits and per-origin quotas with tests. (RTE-9)
-- [ ] 4. `RelayQueue` integration with persistence bounds and eviction. (RTE-3, 9; PER-5)
-- [ ] 5. Neighbour-connected drain with `sentTo` tracking. (RTE-6)
-- [ ] 6. Retry schedule with persisted `nextRetryAt` and restart test. (RTE-12)
-- [ ] 7. Delivery receipts via routing; tests for forged and replayed receipts. (RTE-4, 13)
-- [ ] 8. Relay-accept ack and `RELAYED` state wiring. (RTE-3)
-- [ ] 9. `SimNetwork` harness and partition/heal/duplicate-storm tests. (RTE-1 to 16)
-- [ ] 10. Relay on/off switch in UI and bridge. (RTE-16)
-- [ ] 11. Three-device test and written results (models, versions, times, success rates).
+- [x] Pairing-gated relay policy and signed packet-hash relay acceptance.
+- [x] Pure RoutingPolicy for trust, relay disable, hop limits, no immediate backward forwarding, and backoff.
+- [x] Transactional bounded queue, sender quotas, TTL/seen caps, duplicate suppression and own-loop rejection.
+- [x] Neighbor drain with sent-to evidence, persisted retry schedule and blocked-peer filtering.
+- [x] Intended-recipient signed receipts through relays; replay/forged-receipt tests.
+- [x] Distinct RELAYED / SENT_TO_PEER / DELIVERED states and explicit native relay switch.
+- [x] Three-node real-crypto simulation, partition/heal, duplicate, expiry, and relay-disabled tests.
+- [ ] Physical three-phone route with no A/C direct link; record models, versions, timings, and actual success rate.

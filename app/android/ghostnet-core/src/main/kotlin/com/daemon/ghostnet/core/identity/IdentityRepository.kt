@@ -96,7 +96,7 @@ public class IdentityRepository(
         }
     }
 
-    /** Deletes the identity. Paired peers (later milestones) must pair again afterwards. */
+    /** Deletes the identity. Previously paired peers must pair again afterwards. */
     public suspend fun reset(): IdentityResult = mutex.withLock {
         withContext(ioDispatcher) {
             try {

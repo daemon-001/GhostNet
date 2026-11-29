@@ -1,5 +1,11 @@
 # GhostNet --- Kiro CLI Development Blueprint
 
+> 2026-11-29: [Connection reliability](.kiro/specs/connection-reliability/design.md) supersedes the Internet scope below. The current app exposes six local modes, Nearby controls, shared/live path badges and automatic recovery. Internet messaging was removed at the user's request.
+
+> Adaptive connection update (2026-11-28): the user authorized seven connection modes including optional Internet through an included self-hosted relay, per-chat Auto/manual controls, and mutual Connect/Accept without QR. [Adaptive connections](.kiro/specs/adaptive-connections/design.md) and TDR section 14 supersede the older no-backend and mandatory-code/QR scope below. Local messaging remains independent of servers. Acceptance and security limits remain explicit.
+
+> Current implementation (2026-11-28): the pending native/UI features are implemented under [mesh-completion](.kiro/specs/mesh-completion/design.md). Protocol, storage, and platform changes from the milestone plan below are recorded in [TDR section 13](docs/decisions/TDR-0001-technical-decisions.md#13-pending-feature-completion-2026-11-28). Physical acceptance and independent security review remain explicit in [testing](docs/testing.md) and the [threat model](docs/threat-model.md). The original milestone plan is retained below.
+
 > **Project:** GhostNet\
 > **Hackathon category:** Frankenstein\
 > **Elevator pitch:** A decentralized, offline-first communication

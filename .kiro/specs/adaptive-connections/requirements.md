@@ -1,0 +1,14 @@
+# Adaptive connections and conversation UX
+
+Authorized by the user's request to improve chat, add the supported connection modes including Internet, simplify pairing without QR, and offer per-conversation Auto/manual selection. The user chose an included self-hosted relay. This supersedes the previous no-Internet-backend scope; local operation remains independent of that relay.
+
+- AC-1: Chat must use a compact conversation toolbar, appropriately sized bubbles, grouped history, an accessible composer, and native delivery evidence. Hide the dashboard wordmark and tab bar while chatting.
+- AC-2: Provide BLE, Bluetooth Classic, shared Wi-Fi, offline hotspot, Wi-Fi Direct, Wi-Fi Aware where hardware permits, and optional Internet through a configured self-hosted relay.
+- AC-3: A mode is online for a person only after an authenticated connection to that exact identity, never merely because local Wi-Fi or mobile data is enabled. Retain simultaneous connections of different types.
+- AC-4: Persist Auto/manual preference per conversation. Auto prefers live local high-bandwidth paths, then Internet, then Bluetooth Classic/LE. A manual mode must not silently fall back. The peer's Auto respects a fixed remote choice; conflicting fixed choices wait with an explanation.
+- AC-5: Manual choices constrain direct conversation traffic on both endpoints. Store-and-forward is available in Auto; a fixed mode waits for its direct link, avoiding unintended use of other radios by relays. Control/negotiation traffic is separate from private chat traffic.
+- AC-6: Show a sheet with Auto and each supported mode, live availability and current selection. Unsupported hardware and unconnected modes are disabled with a reason. Reevaluate after verified links open/close and preferences change.
+- AC-7: Replace QR-led pairing with signed connect/accept requests on both phones. This records consent and key continuity (TOFU), not an out-of-band identity comparison. Preserve an optional full fingerprint/code comparison and distinguish its verified state.
+- AC-8: Self-hosted Internet relay authenticates key possession, uses invite codes rather than a public people directory, forwards bounded packets between online clients, and stores no history. WSS is required outside explicit local development. Application encryption and recipient receipts remain authoritative.
+- AC-9: Preserve existing identities, trusted contacts, history, pending packets and signatures through an explicit Room v2→v3 migration. Previously code-verified contacts remain verified.
+- AC-10: Platform permissions and connection dialogs occur at use. Stop all added modes on default background/reset; respect optional foreground-service mode. Test policy, mixed-mode intersections, manual refusal/fallback, trust requests, migration, relay authentication/routing and chat UX. Physical radio tests remain explicit.

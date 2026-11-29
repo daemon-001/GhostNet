@@ -39,6 +39,9 @@ import java.util.UUID
 /** All radio operations and callback updates are serialized on the main dispatcher. */
 @SuppressLint("MissingPermission") // Checked at every entry and tick; SecurityException handles revocation races.
 public class BleDiscovery(private val context: Context) : DiscoveryTransport {
+    public var onSighting: ((android.bluetooth.BluetoothDevice, String) -> Unit)? = null
+    public var onRadioLost: (() -> Unit)? = null
+    public fun identify(token: String, name: String, publicId: String) { handler.post { table.identify(token, name, publicId); mutableState.value = mutableState.value.copy(peers = table.snapshot(mutableState.value.state == DiscoveryState.DISCOVERING)) } }
     private val handler = Handler(Looper.getMainLooper())
     private val table = PeerTable(SystemClock::elapsedRealtime)
     private val mutableState = MutableStateFlow(DiscoverySnapshot(DiscoveryState.IDLE))
@@ -53,11 +56,13 @@ public class BleDiscovery(private val context: Context) : DiscoveryTransport {
     private var denied = false
     private var blocked = false
     private var ownToken: String? = null
+    public val localToken: String? get() = ownToken
 
     private val bluetoothReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
                 release()
+                onRadioLost?.invoke()
                 publishAvailability()
             }
         }
@@ -79,6 +84,7 @@ public class BleDiscovery(private val context: Context) : DiscoveryTransport {
         val availability = availability()
         if (availability != DiscoveryState.IDLE) {
             release()
+            onRadioLost?.invoke()
             publishAvailability()
         } else if (mutableState.value.state != DiscoveryState.DISCOVERING) {
             publishAvailability()
@@ -128,6 +134,7 @@ public class BleDiscovery(private val context: Context) : DiscoveryTransport {
                         val peerToken = DiscoveryAdvertisement.decode(result.scanRecord?.getServiceData(uuid)) ?: return@post
                         if (peerToken == ownToken) return@post
                         table.observe(peerToken, result.rssi)
+                        onSighting?.invoke(result.device, peerToken)
                         publishPeers()
                     }
                 }
@@ -166,7 +173,7 @@ public class BleDiscovery(private val context: Context) : DiscoveryTransport {
                 val settings = AdvertiseSettings.Builder()
                     .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
                     .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
-                    .setConnectable(false).setTimeout(SESSION_MS.toInt()).build()
+                    .setConnectable(true).setTimeout(SESSION_MS.toInt()).build()
                 val data = AdvertiseData.Builder().setIncludeDeviceName(false).addServiceData(uuid, token).build()
                 radio.startAdvertising(settings, data, callbackAd)
             }
@@ -189,6 +196,7 @@ public class BleDiscovery(private val context: Context) : DiscoveryTransport {
     private val tick = object : Runnable {
         override fun run() {
             if (availability() != DiscoveryState.IDLE || SystemClock.elapsedRealtime() >= deadline) {
+                if (availability() != DiscoveryState.IDLE) onRadioLost?.invoke()
                 release()
                 publishAvailability()
                 return

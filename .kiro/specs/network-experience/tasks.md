@@ -11,4 +11,4 @@
 - [x] Complete and record final APK/emulator visual checks; unverified device cases remain explicit in `docs/testing.md`.
 - [ ] Verify discovery on two physical Android phones with internet disabled.
 
-Full peer-discovery connection and handshake tasks remain in the parent spec.
+Peer connection, chosen-name exchange, pairing, chat, Wi-Fi Direct, relay controls, broadcasts, and diagnostics are now implemented in `../mesh-completion/`. Physical acceptance remains explicit in the parent tasks and `docs/testing.md`.

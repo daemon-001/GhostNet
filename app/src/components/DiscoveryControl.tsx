@@ -47,7 +47,7 @@ export function discoveryCopy(state?: string): {
       return {
         title: 'Ready when you are',
         detail:
-          'Start a one-minute scan. Find the people around you, without an internet connection.',
+          'Enable discovery to find people nearby. Your enabled connections automatically retry when a phone returns.',
       };
     default:
       return {

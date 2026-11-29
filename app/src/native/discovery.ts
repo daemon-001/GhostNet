@@ -48,7 +48,13 @@ export function parseDiscovery(
         p.rssi > 20 ||
         !Number.isFinite(p.lastSeenElapsedMs) ||
         p.lastSeenElapsedMs < 0 ||
-        !['DISCOVERED', 'KNOWN'].includes(p.state),
+        !['DISCOVERED', 'KNOWN'].includes(p.state) ||
+        (p.displayName !== undefined &&
+          (typeof p.displayName !== 'string' ||
+            Array.from(p.displayName).length > 32 ||
+            /[\r\n]/.test(p.displayName) ||
+            p.displayName.includes('\0'))) ||
+        (p.publicId !== undefined && !/^[a-f0-9]{64}$/.test(p.publicId)),
     ) ||
     new Set(raw.peers.map(p => p.token)).size !== raw.peers.length
   ) {

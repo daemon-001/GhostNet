@@ -28,8 +28,9 @@ export function ResetIdentityPanel({
   return (
     <View style={styles.panel}>
       <BodyText>
-        This deletes this device's identity keys. It cannot be undone. Anyone
-        you pair with in future versions would need to pair with you again.
+        This deletes your identity keys, message history, trust decisions, and
+        queued packets on this phone. It cannot be undone. You will need to pair
+        with your people again.
       </BodyText>
       <View style={styles.row}>
         <Button

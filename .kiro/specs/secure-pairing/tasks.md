@@ -1,15 +1,14 @@
-# Tasks: Secure Pairing (Milestone 4)
+# Tasks: Secure Pairing
 
-Blocked until: security review of `design.md` is complete and recorded.
+Current contract: `../mesh-completion/design.md` and TDR section 13 supersede the original short-SAS sketch. Implementation was authorized by the user's pending-feature request. An independent security audit remains outstanding; the app stays experimental.
 
-- [ ] 1. Security review of pairing protocol sketch; update design; record decisions in TDR. (PAIR-12)
-- [ ] 2. `PairingPayloadCodec` with strict parsing, version and expiry, malformed-input tests. (PAIR-1, 2)
-- [ ] 3. `ChallengeStore` with single-use and expiry using injected monotonic clock. Replay tests. (PAIR-3)
-- [ ] 4. `SasDeriver` with test vectors. (PAIR-5)
-- [ ] 5. `PairingCoordinator` state machine over `FakeAdapter`, two in-process engines. Negative tests: bad signature, mismatched identity, timeout, reject. (PAIR-4, 6, 7)
-- [ ] 6. `TrustStore` (Room `Peer` trust fields, transactions), identity-change handling. (PAIR-6 to 9)
-- [ ] 7. Rate limiter. (PAIR-10)
-- [ ] 8. Log-redaction test for pairing. (PAIR-11)
-- [ ] 9. QR generation and scanning (offline library choice recorded in TDR); camera permission flow.
-- [ ] 10. Bridge API and TS UI: show QR, scan, SAS comparison, trusted list, remove trust, identity-changed warning.
-- [ ] 11. Two-device test run and report.
+- [x] Record protocol review decisions, real Tink API validation, and threat model.
+- [x] Strict versioned public QR codec, live-peer/session binding, expiry, bounded single-use tracking.
+- [x] Signed identity/nonces possession proof and matching 128-bit comparison on both endpoints.
+- [x] Native trust coordinator, explicit mutual confirmation, persistence, offline trust removal, live identity-change rejection.
+- [x] Per-link rate/connection limits, bounded peer/challenge stores, stable redacted errors.
+- [x] Offline QR PNG generation and ZXing scanner with camera access at use.
+- [x] Bridge and premium UI for comparison, scanning, pending confirmation, paired state, and revocation.
+- [x] Simulated protocol tests with real Tink, bad signatures/codes, stale QR, replay, unsolicited traffic, and mutual confirmation.
+- [ ] Independent cryptographic/protocol review before production claims.
+- [ ] Physical two-phone pairing, actual camera scanning, revocation, and OS timeout tests.

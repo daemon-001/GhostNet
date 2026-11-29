@@ -1,0 +1,11 @@
+# Design
+
+Keep Room and MeshService authoritative. Schema 4 adds persisted desired local modes and their revision. Engine reconciliation retries only enabled adapters while foreground/background-opt-in allows it. Adapter stop releases resources independently from clearing desired preferences. LAN network callbacks and bounded service caches repair returning paths; BLE scan windows restart with a platform-safe gap. Classic retries known bonded GhostNet candidates; Aware/Direct retain capability and OS-consent gates.
+
+Register every stream link before its reader dispatches frames. BLE incoming sessions require an actual CCCD subscription, since shared ACL callbacks can also arrive for an outgoing client. Use a unique ID for each retry. Ordered bounded per-link control drains perform transport ACK waits outside the shared domain mutex. Keep only one outstanding heartbeat challenge. After a receipt is handed off, retain it as an idle signed cache entry; reactivate on duplicate DATA rather than resending cached receipts on each route change. Cached receipts are excluded from active backlog counts.
+
+Append a signed, session-bound CAPABILITIES control kind without changing existing DATA or LINK_POLICY encoding. It reports enabled local modes and a revision, never an assumed peer route. Peer cards distinguish live paths from shared-enabled modes being searched. Auto remains native path selection; manual retains no-fallback behavior.
+
+Nearby gets a compact six-mode grid and peer path chips. Advanced per-mode setup remains available there, including hotspot invitations for a selected contact. Chat retains the same policy picker. Internet is absent from app APIs/adapters; legacy storage and enum decoding remain only for migration/interoperability. Archive the optional server documentation rather than configure a service.
+
+Run bounded transport/domain tests, bridge/UI checks, Android builds and real two-phone QA. Use a separately identified QA application ID signed with the test key where needed, preserving the private-signed owner's install. Test texts are clearly labeled and exchanged only between these owned test identities. Avoid disabling Wi-Fi on the wireless ADB phone; simulate its path loss with adapter controls and use the USB phone for OS network-loss tests.

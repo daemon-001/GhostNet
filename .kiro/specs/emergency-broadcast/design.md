@@ -1,5 +1,7 @@
 # Design: Emergency Broadcast
 
+> Historical milestone draft. The implemented protocol 2 contract is [mesh-completion](../mesh-completion/design.md), authorized by the user's 2026-11-28 pending-feature request. TDR section 13 supersedes differing protocol/storage/platform sketches here; current acceptance is tracked in tasks.md and docs/testing.md.
+
 ## Packet
 
 `GhostPacket` with `packet_type = EMERGENCY_BROADCAST`, `recipient_public_id` empty (broadcast), payload is plaintext UTF-8 text (<= 280 bytes) wrapped in a small Protobuf message with a type tag, signature over canonical header and payload by Ed25519. `hop_limit` default 4, expiry default 1 h.

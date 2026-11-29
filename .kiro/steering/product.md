@@ -8,7 +8,7 @@ Source of truth: `GHOSTNET_KIRO_BLUEPRINT.md`. If this file and the blueprint di
 
 ## What GhostNet is
 
-An Android-first, offline-first messaging app. Nearby phones exchange and relay end-to-end encrypted text over Bluetooth LE (MVP) and Wi-Fi Direct (later) with no internet and no cloud backend. Hackathon category: Frankenstein.
+An Android-first, offline-first messaging app. Nearby phones exchange and relay encrypted text over Bluetooth LE/Classic and Wi-Fi. Six local modes and per-chat Auto/manual selection are defined in `.kiro/specs/connection-reliability/`. The user removed Internet messaging on 2026-11-29. Hackathon category: Frankenstein.
 
 Each phone is a **client** (writes and reads messages), a **peer** (discovers and connects to neighbours), and a **relay** (stores and forwards opaque packets for others).
 
@@ -18,11 +18,11 @@ Three physical Android phones, internet disabled on all of them. A sends to C. B
 
 ## MVP scope (in)
 
-Device identity, secure QR pairing, nearby discovery, direct encrypted text, local persistence, multi-hop store-and-forward, message states, basic emergency broadcast with rate limits, diagnostics screen.
+Device identity, mutual Connect/Accept, optional full-code identity comparison, nearby discovery, encrypted text, local persistence, store-and-forward, message states, public broadcasts with rate limits, diagnostics, six capability-gated local connection modes and per-chat Auto/manual selection. The user's adaptive-connections request supersedes the original backend/QR scope.
 
 ## Non-goals (out, do not start)
 
-Voice/video, location tracking or sharing, public feeds, large file transfer, AI features, iOS, any cloud messaging backend, anonymity claims, guaranteed delivery claims.
+Voice/video, location tracking or sharing, public feeds, large file transfer, AI features, iOS, hosted account services, anonymity claims, guaranteed delivery claims. Internet messaging is out of scope; its earlier optional implementation is archived.
 
 ## Product principles (binding)
 
@@ -44,7 +44,7 @@ Dark-first, high contrast, violet/indigo accent, small amber accent reserved for
 
 ## Milestones
 
-M0 build foundation. M1 device identity. M2 BLE discovery. M3 direct messaging. M4 pairing and encryption. M5 three-device relay. M6 Wi-Fi Direct. M7 emergency and diagnostics. M8 polish. Only the milestone currently approved may be implemented.
+The original M0–M8 roadmap is historical. The user authorized pending-feature completion and adaptive connections. Current requirements, design and acceptance tasks live in `.kiro/specs/adaptive-connections/`; remaining physical acceptance must not be inferred from implemented code.
 
 ## Feature status labelling
 

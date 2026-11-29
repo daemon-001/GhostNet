@@ -109,4 +109,17 @@ Status: Phase A draft. Likelihood and impact are my judgement (L/M/H), not measu
 
 ## Unresolved assumptions pending your confirmation
 
+2026-11-28: protocol 2 implementation and automated checks address the previously missing feature code. Physical multi-phone radio acceptance (R-03, R-72), an independent protocol review, and OEM background behavior remain open. The schema 1→2 migration is tested against an Android SQLite fixture. Direct Gradle APKs still use the test debug key; the existing BAT release runner preserves the owner's private-key signing workflow. See TDR section 13 and `docs/threat-model.md`.
+
 None blocking. See TDR-0001 sections 10 to 12 for answers and decisions.
+
+## Adaptive connection risks (2026-11-28)
+
+| ID | Risk | Mitigation / current evidence |
+| --- | --- | --- |
+| R-90 | Simplified acceptance can be mistaken for verified identity. | Label Saved contact separately; explain TOFU and optional full-code comparison. Existing verified contacts preserve their flags. Independent protocol review remains open. |
+| R-91 | Local Wi-Fi availability is mistaken for a route to another phone. | Native per-peer authenticated paths, signed policy revisions, manual conflict queues and heartbeat expiry. Mixed-mode and third-phone isolation tests pass. |
+| R-92 | Android radio concurrency, network isolation and OEM lifecycle prevent an advertised mode from working. | Capability gates, explicit start/recovery controls, OS consent and documented physical acceptance. Two-phone new-adapter interoperability remains unverified. |
+| R-93 | Relay hosting leaks metadata or implies an already deployed service. | No default endpoint; WSS outside debug loopback; no-history broker, bounds and server/native tests. Operator DNS/TLS/monitoring and public deployment remain outstanding. |
+| R-94 | Manual chat mode is interpreted as turning all other radios off. | Document that manual constrains private direct traffic; policy/control links remain active. Users can explicitly stop adapters. |
+| R-95 | Major-tag container images change independently of the dependency lockfile. | Node/npm dependency lock is committed as source; operators must pin and maintain deployment images before production use. |

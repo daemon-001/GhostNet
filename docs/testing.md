@@ -1,5 +1,7 @@
 # GhostNet testing
 
+Latest feature results are in **Pending feature completion (2026-11-28)** below. Earlier milestone sections record historical scope and do not describe the current feature set.
+
 Rule: a result is only listed here if the command was actually run. Emulator results are never presented as physical-device results, and simulated tests are never presented as radio results.
 
 ## Test levels
@@ -128,3 +130,109 @@ Added the Wellzy-style `build-and-run.bat` and `build-and-save.bat` entry points
 | Metro project-root isolation | Passed: a server for another project root is rejected. Test servers and signing fixtures were cleaned up. |
 
 Device selection/install/launch and interactive signing with the owner's real key were not exercised in this runner check. The new runners preserve installed app data on signing/version mismatches and never uninstall automatically.
+
+## Pending feature completion (2026-11-28)
+
+Build: app 1.1 (versionCode 2), core 0.3.0, wire protocol 2, Room schema 2. Existing Windows/JBR 21 toolchain. Tests use real Tink cryptography; the transport in JVM simulations is explicitly fake and exists only in test sources.
+
+| Executed check | Actual result |
+| --- | --- |
+| `npm.cmd run typecheck` | Passed. |
+| `npm.cmd run lint` | Passed. |
+| `npm.cmd run format:check` | Passed. |
+| `npm.cmd test -- --runInBand --silent` | **49 passed in five suites.** Chosen-name rendering, explicit comparison confirmation, failed-send draft retention, broadcast review/confirmation, UTF-8 byte counts, bridge validation, history bounds, duplicate-tap guards, subscriptions and existing identity/discovery tests. |
+| `:ghostnet-core:testDebugUnitTest` | **73 passed in nine suites, zero failures/errors.** Includes 19 mesh service scenarios and seven protocol/framing/routing tests. |
+| `:ghostnet-core:lintDebug :app:lintDebug` | Passed. The existing pinned-dependency advisory is retained. |
+| `:app:assembleDebug :app:assembleRelease` | Both passed, including generated TurboModule code and bundled release JavaScript. Release does not need Metro. |
+| `:ghostnet-core:assembleDebugAndroidTest`, then `adb install -r` and `adb shell am instrument -w com.daemon.ghostnet.core.test/androidx.test.runner.AndroidJUnitRunner` | **24/24 passed** on the connected Pixel 7 Pro. Tests execute under the isolated core test package/UID, not the owner's GhostNet storage. |
+| Merged release manifest inspection | minSdk 31, targetSdk 36; Bluetooth/camera/Wi-Fi hardware optional, no location permission, backup disabled, connected-device and cleanup services correctly declared. INTERNET is now required for local Wi-Fi sockets. |
+| Final `git diff --check` | Passed after documentation completion; LF/CRLF notices are repository configuration notices. |
+
+Early verification caught an Android Room test using `use` on a database that is not Closeable, a native build observing edits between compilation tasks, and Kotlin's ambiguous ConcurrentHashMap `contains` syntax. These were corrected and the final checks rerun successfully. A Bluetooth service-start timeout is translated into a domain failure so it cannot leave a JS promise pending as coroutine cancellation. Native framing still reports transport timeout separately from a delivery receipt.
+
+### Native behavior covered by automated tests
+
+- Signed chosen Unicode names and live rename; identical names never confer trust. An identity change on a live connection closes that session without adding or trusting the replacement.
+- Matching live comparison on both sides; wrong code, unpaired sender, stale/reused QR and tampered packets rejected.
+- Actual HPKE encryption, Ed25519 verification, authenticated context binding, local-body AEAD, and persisted Android keysets.
+- A→C through B with no A/C link in the simulated topology; B cannot read the body. Relay disabled, queued restart recovery, route healing, duplicates, expiry and malicious receipts are covered.
+- Delivered only from the original intended recipient. A receipt signed by a different trusted peer cannot upgrade the message.
+- Offline trust removal fails/removes pending own packets. Pending-per-conversation limit and stable equal-timestamp history pagination are covered.
+- Real Android SQLite schema 1→2 migration preserves the original profile bytes/name; atomic duplicate receive, allowed message-state transitions, expiry, and 205-row pagination are exercised against Room.
+- Persistent own-broadcast rate limits and mute, redacted diagnostics with zero/unknown initial measurements, no names/IDs/bodies in runtime counters.
+
+### Emulator behavior actually observed
+
+AVD Pixel_7a, Android 16/API 36, x86_64. Cold boot with `-no-snapshot-load`, no data wipe. The existing install initially did not resolve its launch activity; an in-place `adb install -r` of the new release restored launch and retained the stored GhostPilot identity created on November 26. No new identity, fake peer, or sample conversation was injected.
+
+- Release opens without Metro; Nearby and Messages show genuine empty states, chosen-name guidance, Wi-Fi controls, and the existing dark violet/ghost design.
+- Native diagnostics detail returned core 0.3.0, protocol 2, app 1.1, identity READY, actual Bluetooth grants, camera/Wi-Fi not yet granted, zero queues/connections/counters, and null last-exchange times. No identity, name, message text, QR, or address appeared in the exported model.
+- Background opt-in started `.bridge.GhostNetService` with `isForeground=true`, notification ID 7410, connected-device type `0x10`. It remained active after Home; turning the option off removed the service. The setting was restored to off.
+- Discovery started through the new GATT service path and showed an actual countdown with zero connected peers. UIAutomator could not reach idle during the once-per-second countdown, so the active state was checked with a screenshot instead of treating a stale XML dump as evidence.
+- Leaving the app without background opt-in and reopening showed DISCOVERY OFF and Find nearby devices, with no silent resume.
+
+Previews: [identity after upgrade](previews/mesh-identity.png), [Nearby](previews/mesh-nearby.png), [Messages](previews/mesh-messages.png), [active scan](previews/mesh-scan.png). These are empty-state/emulator captures, not radio-delivery evidence.
+
+The connected Pixel accepted the release upgrade with `adb install -r`, preserving app data, and the process started without a captured AndroidRuntime/ReactNativeJS startup error. Its keyguard was showing and input-restricted, so its UI was not unlocked or inspected. Physical UI acceptance is not inferred from the install.
+
+After the last Bluetooth timeout/capacity and queue-expiry guards, both APKs and all 73 native unit checks/lint passed again, and the Pixel accepted that final APK. Reinstalling that final native revision on the emulator was blocked by `INSTALL_FAILED_INSUFFICIENT_STORAGE` (389 MB available). Android's cache trim did not free space; no app data or identity was wiped. The UI captures above are from the preceding 1.1 revision with the same JavaScript and feature flows. Final APK SHA-256: `3fe3912f50004598fc1bb58a4d7b0fcc23cc1c269bcb416215423ab5898e0137`.
+
+### Remaining physical acceptance procedure
+
+Use the same new build on each phone; protocol 1 and 2 do not interoperate. Preserve the existing signing key when upgrading. Keep internet/mobile data unavailable but Bluetooth/Wi-Fi enabled for the chosen transport; record model, Android version, transport, times, states, and failures.
+
+1. **Two-phone BLE:** start discovery on both; verify each sees the exact chosen name, rename one, compare codes/scan a live QR, confirm on both, exchange messages and verify signed Delivered receipts. Try rejection, stale QR, trust removal, reconnect, and a recreated identity with the same name.
+2. **Persistence:** queue to a previously paired offline recipient, force-stop the sender, relaunch, restore a route, and verify one received copy and one receipt. Interrupt a transfer and wait for expiry/resend as separate checks. Never reset the owner's identity for a smoke test.
+3. **Three-phone relay:** pair A/C first and disconnect them. Pair B with A or C; establish A/B and B/C only. Send A→C and observe B's relay count plus C's receipt at A. Ensure diagnostics show no A/C direct link. Physically separate/shield or use controlled adapters so a hidden direct route cannot invalidate the result.
+4. **Wi-Fi Direct:** Android 13+, allow Nearby Wi-Fi permission at use, enable the OS Location Mode required for DNS-SD, discover the other phone, accept Android's group dialog, and exchange the same encrypted protocol. Exercise disconnect, Bluetooth/Wi-Fi switch, denial, radio-off and stale discovery callbacks.
+5. **Public reports:** review then explicitly confirm one public report. Check unverified labeling, duplicate suppression, rate-limit feedback, propagation and mute. No real emergency claim or third-party destination is needed.
+6. **Lifecycle/diagnostics:** test permission revocation during transfer, Bluetooth/Wi-Fi shutdown, opt-in service stop action, default background stop, actual connected-link survival, Doze and OEM battery behavior. Compare diagnostic counters/reasons/timestamps with the actions. Check largest system fonts and reduced motion.
+
+These multi-phone radio/camera and OEM cases remain **unverified**. No independent protocol audit has been performed. No light theme or automatic boot/force-stop restart is implemented; the accepted visual direction is dark violet and background operation is explicitly opt-in.
+
+## Adaptive connections and conversation UX (2026-11-28)
+
+App 1.2 / versionCode 3, core 0.4.0, wire protocol 2, Room schema 3. This section supersedes the older QR-led acceptance procedure above. Historical screenshots and results remain attached to their original builds.
+
+| Executed check | Actual result |
+| --- | --- |
+| TypeScript, ESLint, Prettier | Passed. |
+| JavaScript tests | **60 passed in six suites.** Includes explicit Connect/Accept, no camera/QR flow, draft retention through contact details, compact chat navigation and a picker enabling only the actual peer's live negotiated modes. Native bridge validation rejects inconsistent selected modes and malformed adapter lists; LAN does not request Bluetooth permission. |
+| Native JVM tests | **83 passed in eleven suites, zero failures/errors.** Includes seven connection-policy cases, real loopback framed streams, simultaneous complete-frame ACKs, heartbeat expiry, mixed peer paths, manual selection/conflicts, consent without a false verified flag and a single-timestamp TTL regression. |
+| Android lint (core and host) | Passed with zero errors; existing template/dependency advisories remain (2 core, 15 host warnings). No blanket baseline was added. |
+| Node relay tests | **8 passed.** Fresh possession challenge, replay/bad authentication rejection, invite lookup, opaque frame/ACK forwarding, unauthorized route rejection, canonical size bounds, contact reconnection, disconnect cleanup, rate/capacity limits. |
+| Pixel 7 Pro Android instrumentation | **26/26 passed.** Isolated core test UID; includes real Keystore/Tink persistence, Room 1→2 and 2→3 migration, retained profile/body/queue/retry values and native-to-Node relay authentication/encrypted frame exchange with transport ACK. Existing main-app storage was not cleared. |
+
+The relay integration test uses two native clients with temporary real Tink keys and an ADB reverse tunnel to a local Node process. It tests key authentication, expected peer-ID binding, invite resolution, HPKE ciphertext round trip and ACK. It does not test public TLS hosting or complete two-phone chat. JVM domain tests cover consent, chat, receipts and adaptive selection with simulated links. No simulated peer is added to production data.
+
+Early native checks caught the missing library network-state permission and a Windows lock on a generated classes JAR. Declaring the normal permission and running sequential Gradle tasks with the in-process Kotlin compiler resolved these. Review also tightened old-socket relay timeout recovery, stale NSD callbacks and LAN retry after a failed server start.
+
+### Final builds and release UI smoke (2026-11-29)
+
+Both `:app:assembleDebug` and `:app:assembleRelease` pass. After moving Connections above the Bluetooth empty state, TypeScript, ESLint, Prettier and all 60 JavaScript checks passed again and both APKs rebuilt. No native source changed in this final layout refinement, so the passing native/device checks above remain applicable.
+
+The Pixel accepted the preceding 1.2 build with `adb install -r`, preserving identity/history; package metadata confirmed versionCode 3 and versionName 1.2. The phone was no longer attached for the final Nearby placement update. The final APK was installed and visually inspected on a separate workspace QA AVD (API 36, x86_64, 1080×2400); the existing Pixel_7a emulator data was untouched.
+
+- Bundled release opens without Metro. A new local QA identity can be created; no sample peer, conversation or delivery was injected.
+- Nearby shows Connections before the Bluetooth empty card. The expanded hub displays actual permission/capability states: Aware is unavailable on this emulator, Internet asks for a relay, and Bluetooth/Hotspot/Direct request access at use.
+- Local Wi-Fi discovery starts without a Bluetooth permission dialog. The hub reports one active adapter while the peer counter remains zero. Its Stop control returns it to Off.
+- The redesigned Messages empty state renders correctly with a clear next action and four-tab navigation. Focused chat, manual-mode availability, contact acceptance and draft retention are covered by JS tests; no new two-phone chat visual capture is claimed.
+- APK inspection confirms app 1.2, minSdk 31, target/compileSdk 36, network permissions present and camera permission absent. APK signature verification passes with the existing Gradle test key. Private distribution signing remains available through the BAT runners.
+
+Actual release captures: [Nearby](previews/adaptive-nearby.png), [connection capability states](previews/adaptive-connections.png), [LAN active / zero peers](previews/adaptive-lan.png), [Messages](previews/adaptive-messages.png).
+
+Final release APK: `app/android/app/build/outputs/apk/release/app-release.apk`. SHA-256: `e7b25eae7635b12218897f0e0cc2fed605b3301c7edb2cebaea968849c3f5614`. Node/Metro helpers from the earlier run were no longer running after the resumed session; the dedicated QA emulator was stopped after inspection. No existing identity or app data was wiped.
+
+### Physical acceptance still required
+
+Use the same 1.2 build on both phones, preserve signing keys and existing identities, and record models, Android versions, selected modes and receipt evidence.
+
+1. Start BLE on both, confirm the exact chosen names, tap Connect/Accept, exchange messages and inspect Delivered detail. Optionally compare the full live identity code on both and verify the separate badge. Reject/remove/reconnect without resetting identity.
+2. On a reachable shared LAN, start Shared Wi-Fi on both. Check router client isolation, Wi-Fi off/rejoin, network loss and discovery restart. Adapter activity alone must not make an unrelated contact online.
+3. Create a local-only hotspot, invite a live accepted contact, join with Android consent and exchange messages. Also test manual Wi-Fi details, cancellation, expiry, host stop and return to the original router. Radio concurrency varies by device.
+4. Start Bluetooth Classic on both, accept discoverability/bonding, select an actual GhostNet candidate and exchange messages. Test denial, existing bonds, radio off and reconnection. Test Direct and Aware on supported hardware with their OS dialogs; unsupported or unavailable hardware must remain disabled.
+5. With two genuine paths to the same peer, select Bluetooth manually and verify private traffic uses it in both directions. Disable that path: messages must queue even if Internet/Wi-Fi is live. Select conflicting fixed modes on opposite phones, then Auto to resolve. In Auto, remove the preferred path and observe fallback after actual liveness/close evidence. Add a third phone on a different path and confirm it does not create a path for the selected contact.
+6. Deploy the broker behind valid public TLS, configure the same address on both phones, connect by invite and accept. Verify no history at the server, server restart/reconnect, invalid codes, wrong TLS and offline recipient queueing. Public deployment is not verified by local loopback checks.
+7. Repeat three-phone Auto relay without a hidden direct sender/recipient link, then repeat background opt-in/stop, permission revocation, large system fonts, small/landscape screens and OEM battery constraints. Manual modes are direct-only; control traffic can use other established paths.
+
+These radio/OEM/public-hosting cases and independent protocol review remain unverified. No measured throughput-based ranking, read receipts, default public relay, account recovery, anonymity or guaranteed delivery is claimed.

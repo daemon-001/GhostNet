@@ -52,8 +52,7 @@ export function IdentityCard({
         {snapshot.fingerprint ?? 'unknown'}
       </Text>
       <BodyText muted>
-        Compare this fingerprint with a friend when pairing (coming in a later
-        version).
+        Compare this fingerprint with your friend when pairing.
       </BodyText>
       <BodyText muted>Created: {created}</BodyText>
       {errorCode ? (

@@ -1,12 +1,12 @@
-# Tasks: Emergency Broadcast (Milestone 7)
+# Tasks: Public Nearby Broadcast
 
-Blocked until: mesh-routing complete.
+Current contract: `../mesh-completion/` and TDR section 13. Public reports are signed but remain unverified; this is not an emergency service.
 
-- [ ] 1. Decide display policy for unknown senders; record in spec. (EMG-8)
-- [ ] 2. `EmergencyPolicy` with rate limits, mute, expiry; unit tests with fake clock. (EMG-3, 4, 5, 10)
-- [ ] 3. Packet creation and signature verification with tamper tests. (EMG-6, 11)
-- [ ] 4. Routing integration with separate quotas and priority; simulation tests for storms. (EMG-7)
-- [ ] 5. Packet-content test proving no location or personal fields. (EMG-9)
-- [ ] 6. Storage (reuse `Message` or new table) and bridge events.
-- [ ] 7. Emergency UI: confirmation flow, blocked state, received list with amber accent and "Unverified" label, accessibility labels. (EMG-1, 2, 8, 12)
-- [ ] 8. Three-device test and report.
+- [x] Unknown-sender display policy: explicit public/unencrypted and unverified labels.
+- [x] 280 UTF-8 byte limit, one own report/5 minutes and five/hour, persisted own rate counters.
+- [x] Signed report creation/verification, 1-hour TTL, hop limit 4, global and per-origin receive limits.
+- [x] Routing priority after receipts, bounded storage, mute stops display/forwarding.
+- [x] No location/phone/profile fields in the report payload; body-only public text.
+- [x] Encrypted local report history, native events, review screen and separate explicit send confirmation.
+- [x] Real-crypto simulation for persistent limits/mute and UI test for explicit confirmation.
+- [ ] Physical three-phone propagation and abuse/permission-interruption acceptance.

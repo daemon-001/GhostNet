@@ -1,0 +1,9 @@
+{
+  "name": "ghostnet-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node src/relay.mjs", "test": "node --test" },
+  "dependencies": { "ws": "8.23.1" }
+}

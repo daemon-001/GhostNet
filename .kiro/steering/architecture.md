@@ -6,6 +6,12 @@ inclusion: always
 
 Decisions and their rationale live in `docs/decisions/TDR-0001-technical-decisions.md`. Open questions live in `docs/risk-register.md`.
 
+Current protocol 2 implements consent, optional identity comparison, messaging, routing orchestration and persistence models together in `core/mesh`. Pure `ConnectionPolicy` selects actual peer paths; `RoutingPolicy` handles forwarding. Six local adapters implement `MeshLink` complete-frame transport. Current contract: `.kiro/specs/connection-reliability/design.md`, extending mesh-completion. The diagram below is the original logical decomposition, not a requirement to create empty packages.
+
+Internet integration has been removed from the app; `server/` is historical source. Native Android owns peer proof, consent, encryption, mode selection, persistence and receipts. Desired local modes persist in Room and are reconciled only while foreground/background opt-in allows it. Append signed session-bound capabilities to distinguish shared enabled modes from authenticated live routes.
+
+Keep different transport types to a peer; collapse duplicates within a mode. Manual choices constrain private direct traffic at both endpoints. Auto uses explicit priority among authenticated live paths. Transport ACK waits must never hold the shared MeshService mutex: ordered finite per-link control drains preserve handshake order while allowing other radios and callbacks to progress.
+
 ## Layers
 
 ```
@@ -30,7 +36,7 @@ React Native UI (TypeScript, presentation only)
 - TypeScript never touches Bluetooth, Wi-Fi, crypto, or the database. It sends commands and observes events.
 - `:ghostnet-core` has **no** `com.facebook.react` imports. It is JVM/Android unit-testable without a device or React Native.
 - Room in Kotlin is the only persistent store for domain state. No JS storage for messages, peers, keys, or queue state. JS may persist trivial UI preferences only.
-- Each transport implements `TransportAdapter` and knows nothing about routing, crypto, or storage. Adapters move opaque byte frames.
+- Each data transport implements `MeshLink` and knows nothing about routing, crypto, or storage. Adapters move opaque complete frames.
 - Routing is a pure function of (packet, neighbour set, queue state, clock). It runs against a fake transport in tests.
 - The clock is injected. No direct `System.currentTimeMillis()` in routing, expiry, or rate limiting.
 

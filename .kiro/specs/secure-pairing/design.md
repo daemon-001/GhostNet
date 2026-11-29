@@ -1,5 +1,7 @@
 # Design: Secure Pairing
 
+> Historical milestone draft. The implemented protocol 2 contract is [mesh-completion](../mesh-completion/design.md), authorized by the user's 2026-11-28 pending-feature request. TDR section 13 supersedes differing protocol/storage/platform sketches here; current acceptance is tracked in tasks.md and docs/testing.md.
+
 Status: **Protocol sketch only.** It must be reviewed by a security reviewer and validated against Tink's actual API before any code is written. I do not claim this design is secure yet.
 
 ## Roles

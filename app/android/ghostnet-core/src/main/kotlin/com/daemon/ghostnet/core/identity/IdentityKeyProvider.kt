@@ -2,7 +2,7 @@ package com.daemon.ghostnet.core.identity
 
 /**
  * Owns identity private keys. Implementations never return private material; callers only receive
- * public keys. Private-key operations (signing, decryption) are added here in later milestones.
+ * public keys. MeshCrypto exposes signing and decryption operations without exporting key material.
  */
 public interface IdentityKeyProvider {
     /** Creates fresh key material, discarding any orphaned material first. */

@@ -1,29 +1,68 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Button } from '../components/Button';
 import {
   DiscoveryControl,
   discoveryCopy,
 } from '../components/DiscoveryControl';
 import { GhostMark } from '../components/GhostMark';
-import { Icon } from '../components/Icon';
+import { MeshError, meshStyles as s } from '../components/MeshUI';
 import { PageHeading, Tag } from '../components/ScreenUI';
 import { useDiscoveryStore } from '../state/discoveryStore';
+import { useMeshStore } from '../state/meshStore';
 import { colors } from '../theme/colors';
+import type { MeshPeer } from '../native/mesh';
+import { connectContact } from '../native/mesh';
+import { ConnectionHub } from '../components/ConnectionHub';
+import { NearbyConnections } from '../components/NearbyConnections';
 
-export function NearbyScreen() {
-  const snapshot = useDiscoveryStore(s => s.snapshot);
+export function NearbyScreen({
+  onPair,
+  onChat,
+}: {
+  onPair: (id: string) => void;
+  onChat: (id: string) => void;
+}) {
+  const snapshot = useDiscoveryStore(state => state.snapshot);
+  const mesh = useMeshStore(state => state.snapshot);
+  const act = useMeshStore(state => state.act);
+  const busy = useMeshStore(state => state.busy);
   const [selected, setSelected] = useState<string | null>(null);
-  const copy = discoveryCopy(snapshot?.state);
   const active = snapshot?.state === 'DISCOVERING';
-  const peers = snapshot?.peers ?? [];
+  const rows: {
+    key: string;
+    peer: MeshPeer | undefined;
+    name: string;
+    rssi: number | undefined;
+    seen: boolean;
+  }[] = (snapshot?.peers ?? []).map(sighting => ({
+    key: sighting.token,
+    peer: mesh?.peers.find(p => p.id === sighting.publicId),
+    name:
+      mesh?.peers.find(p => p.id === sighting.publicId)?.name ??
+      sighting.displayName ??
+      'Nearby phone',
+    rssi: sighting.rssi,
+    seen: sighting.state === 'DISCOVERED',
+  }));
+  for (const peer of mesh?.peers.filter(p => p.connected) ?? []) {
+    if (!rows.some(row => row.peer?.id === peer.id))
+      rows.push({
+        key: peer.id,
+        peer,
+        name: peer.name,
+        rssi: undefined as number | undefined,
+        seen: false,
+      });
+  }
   return (
     <>
       <PageHeading
         eyebrow="PEOPLE, NOT SERVERS"
         title="Who’s out there?"
-        detail="Find other GhostNet phones over Bluetooth. A sighting is the first hello, not a verified connection."
+        detail="Find a person, send a request, and connect. Their chosen name appears when your phones meet."
       />
-      <View style={styles.scanHeader}>
+      <View style={styles.header}>
         <Tag
           label={
             active
@@ -32,114 +71,175 @@ export function NearbyScreen() {
           }
           live={active}
         />
-        <Text style={styles.count}>
-          {snapshot ? peers.filter(p => p.state === 'DISCOVERED').length : '—'}{' '}
-          discovered
+        <Text style={s.body}>
+          {mesh ? mesh.peers.filter(p => p.connected).length : '—'} connected
         </Text>
       </View>
-      {peers.length ? (
-        <View style={styles.list}>
-          {peers.map(peer => (
+      <NearbyConnections />
+      {rows.length ? (
+        rows.map(row => (
+          <View key={row.key} style={s.panel}>
             <Pressable
-              key={peer.token}
               accessibilityRole="button"
-              accessibilityLabel={`Inspect Ghost ${peer.token.slice(0, 6)}`}
-              accessibilityState={{ expanded: selected === peer.token }}
-              onPress={() =>
-                setSelected(selected === peer.token ? null : peer.token)
-              }
+              accessibilityLabel={`Inspect ${row.name}`}
+              accessibilityState={{ expanded: selected === row.key }}
+              onPress={() => setSelected(selected === row.key ? null : row.key)}
               style={({ pressed }) => [
-                styles.peer,
+                styles.peerRow,
                 pressed ? styles.pressed : null,
               ]}
             >
-              <View style={styles.peerRow}>
-                <View style={styles.avatar}>
-                  <GhostMark size={34} dim />
-                </View>
-                <View style={styles.peerName}>
-                  <Text style={styles.name}>
-                    Ghost {peer.token.slice(0, 6)}
-                  </Text>
-                  <Text style={styles.meta}>
-                    {peer.state === 'DISCOVERED'
-                      ? 'Discovered · identity unverified'
-                      : 'Known · no recent sighting'}
-                  </Text>
-                </View>
-                <Text style={styles.rssi}>{peer.rssi} dBm</Text>
+              <View style={styles.avatar}>
+                <GhostMark size={36} dim />
               </View>
-              {selected === peer.token ? (
-                <View style={styles.expanded}>
-                  <Text selectable style={styles.token}>
-                    Session alias: {peer.token}
-                  </Text>
-                  <Text style={styles.meta}>
-                    Signal strength doesn’t tell you how far away someone is.
-                    This sighting is unverified. Connecting, secure pairing, and
-                    messaging are coming in a future build.
-                  </Text>
-                </View>
+              <View style={styles.nameColumn}>
+                <Text style={s.title}>{row.name}</Text>
+                <Text style={s.body}>
+                  {row.peer?.connected
+                    ? row.peer.trust === 'TRUSTED'
+                      ? 'Connected · saved contact'
+                      : row.peer.confirmedRemote && !row.peer.confirmedLocal
+                      ? 'Connection request received'
+                      : row.peer.confirmedLocal
+                      ? 'Waiting for their acceptance'
+                      : 'Ready to connect'
+                    : row.name === 'Nearby phone'
+                    ? 'Learning their name…'
+                    : row.seen
+                    ? 'Discovered · not connected'
+                    : 'Known · no recent sighting'}
+                </Text>
+              </View>
+              {row.rssi !== undefined ? (
+                <Text style={styles.signal}>{row.rssi} dBm</Text>
               ) : null}
             </Pressable>
-          ))}
-        </View>
-      ) : (
-        <View style={styles.empty}>
-          <View style={styles.emptyGhost}>
-            <GhostMark size={72} dim />
+            {row.peer ? (
+              <View style={styles.paths}>
+                {row.peer.connections
+                  .filter(path => path.online || path.possible)
+                  .map(path => (
+                    <View
+                      key={path.mode}
+                      style={[
+                        styles.path,
+                        path.online ? styles.livePath : null,
+                      ]}
+                    >
+                      <Text style={styles.pathText}>
+                        {path.label} · {path.online ? 'Live' : 'Searching'}
+                      </Text>
+                    </View>
+                  ))}
+                {row.peer.connected &&
+                !row.peer.connections.some(
+                  path => path.possible || path.online,
+                ) ? (
+                  <Text style={s.body}>Learning shared connections…</Text>
+                ) : null}
+              </View>
+            ) : null}
+            {row.peer?.connected ? (
+              <Button
+                label={
+                  row.peer.trust === 'TRUSTED'
+                    ? `Message ${row.name}`
+                    : row.peer.confirmedRemote && !row.peer.confirmedLocal
+                    ? `Accept ${row.name}`
+                    : `Connect with ${row.name}`
+                }
+                disabled={busy}
+                onPress={async () => {
+                  if (row.peer) {
+                    if (row.peer.trust === 'TRUSTED') onChat(row.peer.id);
+                    else if (
+                      await act(() => connectContact(row.peer!.id, true))
+                    )
+                      onPair(row.peer.id);
+                  }
+                }}
+                variant={row.peer.trust === 'TRUSTED' ? 'primary' : 'secondary'}
+              />
+            ) : row.name === 'Nearby phone' ? (
+              <Text style={s.body}>
+                Keep the latest GhostNet open on both phones to exchange names.
+              </Text>
+            ) : null}
+            {selected === row.key ? (
+              <>
+                <Text style={s.body}>
+                  A name is chosen by the other person. Accept people you
+                  recognize. You can compare identity details for extra
+                  assurance.
+                </Text>
+                {row.peer ? (
+                  <Text selectable style={styles.fingerprint}>
+                    {row.peer.fingerprint}
+                  </Text>
+                ) : null}
+                <Text style={s.body}>
+                  Signal strength is a radio reading, not a distance.
+                </Text>
+                {row.peer ? (
+                  <ConnectionHub peerId={row.peer.id} expanded />
+                ) : null}
+              </>
+            ) : null}
           </View>
-          <Text accessibilityRole="header" style={styles.emptyTitle}>
+        ))
+      ) : (
+        <View style={[s.panel, styles.empty]}>
+          <GhostMark size={78} dim />
+          <Text style={s.title}>
             {active
               ? 'Quiet in the ghosthood'
               : 'Your people are one scan away'}
           </Text>
-          <Text style={styles.detail}>
+          <Text style={styles.emptyText}>
             {active
-              ? 'No GhostNet broadcasts spotted yet. Open discovery on a second Android phone and keep it nearby.'
-              : copy.detail}
+              ? 'Open discovery on another Android phone nearby. Its chosen name will appear after the phones connect.'
+              : discoveryCopy(snapshot?.state).detail}
           </Text>
         </View>
       )}
       {!active && snapshot?.state !== 'IDLE' ? (
-        <Text accessibilityLiveRegion="polite" style={styles.state}>
-          {copy.title}
+        <Text accessibilityLiveRegion="polite" style={s.body}>
+          {discoveryCopy(snapshot?.state).title}
         </Text>
       ) : null}
       <DiscoveryControl />
-      <View style={styles.tip}>
-        <Icon name="shield" color={colors.accentText} />
-        <Text style={styles.tipText}>
-          Only GhostNet broadcasts appear here. Each scan uses a fresh random
-          alias; your name and identity keys are never broadcast.
-        </Text>
-      </View>
-      <Text style={styles.footnote}>
-        Discovery is experimental and works while GhostNet is open. Range
-        depends on your surroundings.
+      <MeshError />
+      <Text style={s.body}>
+        Your name is exchanged with nearby GhostNet phones during connection.
+        The public Bluetooth broadcast carries a random alias.
       </Text>
     </>
   );
 }
 const styles = StyleSheet.create({
-  scanHeader: {
+  paths: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  path: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  livePath: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+  pathText: { color: colors.text, fontSize: 12, lineHeight: 18 },
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
     flexWrap: 'wrap',
+    gap: 12,
   },
-  count: { color: colors.textMuted, fontSize: 12 },
-  list: { gap: 12 },
-  peer: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 20,
-    padding: 16,
-    gap: 16,
+  peerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 64,
   },
-  peerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: {
     width: 48,
     height: 48,
@@ -148,59 +248,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  peerName: { flex: 1, gap: 6 },
-  name: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  meta: { color: colors.textMuted, fontSize: 12, lineHeight: 20 },
-  rssi: { color: colors.accentText, fontSize: 12 },
-  expanded: {
-    borderTopWidth: 1,
-    borderColor: colors.border,
-    paddingTop: 16,
-    gap: 10,
+  nameColumn: { flex: 1, gap: 6 },
+  signal: { color: colors.accentText, fontSize: 11 },
+  pressed: { opacity: 0.65 },
+  fingerprint: {
+    fontFamily: 'monospace',
+    color: colors.accentText,
+    fontSize: 15,
+    lineHeight: 25,
   },
-  token: { color: colors.text, fontFamily: 'monospace', fontSize: 12 },
-  pressed: { opacity: 0.7 },
-  empty: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 24,
-    padding: 28,
-    paddingVertical: 40,
-    alignItems: 'center',
-    gap: 16,
-  },
-  emptyGhost: {
-    backgroundColor: colors.accentSoft,
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  emptyTitle: {
-    color: colors.text,
-    fontSize: 21,
-    fontWeight: '600',
-    textAlign: 'center',
-    letterSpacing: -0.5,
-  },
-  detail: {
+  empty: { alignItems: 'center', gap: 24, paddingVertical: 40 },
+  emptyText: {
     color: colors.textMuted,
     fontSize: 14,
     lineHeight: 23,
     textAlign: 'center',
   },
-  state: { color: colors.accentText, fontSize: 15 },
-  tip: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    padding: 16,
-    borderRadius: 16,
-    backgroundColor: colors.accentSoft,
-  },
-  tipText: { flex: 1, color: colors.textMuted, fontSize: 13, lineHeight: 21 },
-  footnote: { color: colors.textMuted, fontSize: 12, lineHeight: 19 },
 });

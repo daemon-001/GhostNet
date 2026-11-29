@@ -28,7 +28,7 @@ Impersonated peers, replayed packets, duplicate delivery, malformed or oversized
 
 | Threat | Mitigation |
 | --- | --- |
-| Impersonation | Public identity bound to a verified fingerprint via out-of-band SAS confirmation. QR scan alone is not trust. |
+| Impersonation | Mutual signed consent records a contact key using TOFU. This does not verify the person. Optional full live-code comparison on both phones establishes the separate verified-identity flag; never equate chosen names or acceptance with verification. |
 | Tampering | Authenticated encryption plus signature; protocol version, sender, recipient, and message ID bound into authenticated context. |
 | Replay / duplicates | Per-message random ID, `SeenPacket` table, expiry, receipts idempotent. |
 | Flooding | Packet size cap, per-peer and global rate limits, bounded queues with eviction policy, connection caps. |
@@ -36,7 +36,7 @@ Impersonated peers, replayed packets, duplicate delivery, malformed or oversized
 | Relay dropping | Not preventable. UI never promises delivery. |
 | Device loss | Keys wrapped by Android Keystore. Local bodies encrypted at rest (TDR-0001). Backup disabled for key and DB material. |
 | Clock skew | Expiry uses sender-asserted times with bounded tolerance and a relay-side maximum TTL. Skew is shown in diagnostics. |
-| Parser attacks | Strict length checks before allocation, protobuf with max sizes, fuzz-style malformed-input tests. |
+| Parser attacks | Strict length checks before allocation, bounded canonical protocol 2 binary encoding, malformed-input tests. See TDR section 13. |
 
 ## Known metadata exposure (must be documented, not hidden)
 
@@ -49,7 +49,8 @@ Request at the moment the user starts the relevant feature, never at launch. Exp
 ## Android data protection
 
 - `android:allowBackup="false"` and data-extraction rules exclude key and database files, because Keystore keys do not restore to another device.
-- No cleartext network config needed; the app does not require the internet. Do not add `INTERNET` until a transport requires it (Wi-Fi Direct sockets do; document it then).
+- Release declares the normal `INTERNET` permission for local Wi-Fi sockets. Internet messaging and the relay client were removed in app 1.4. No public endpoint, account or analytics is configured. Private bodies remain HPKE ciphertext; public reports are explicitly public. Physical-test loopback HTTP is isolated to the instrumentation APK.
+
 - Release builds disable debuggable and verbose logging.
 
 ## Secure-development checklist per feature

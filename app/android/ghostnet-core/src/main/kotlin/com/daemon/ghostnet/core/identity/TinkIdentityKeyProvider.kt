@@ -2,6 +2,8 @@ package com.daemon.ghostnet.core.identity
 
 import android.util.AtomicFile
 import com.google.crypto.tink.Aead
+import com.google.crypto.tink.PublicKeySign
+import com.google.crypto.tink.HybridDecrypt
 import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.TinkProtoKeysetFormat
@@ -79,6 +81,14 @@ public class TinkIdentityKeyProvider(baseDir: File) : IdentityKeyProvider {
     override fun hasMaterial(): Boolean =
         signingFile.baseFile.exists() || agreementFile.baseFile.exists() || wrappingKeyExists()
 
+    /** Key operations stay here; handles and private bytes are never exported. */
+    public fun sign(data: ByteArray): ByteArray = handle(signingFile, SIGNING_AD).getPrimitive(CONFIG, PublicKeySign::class.java).sign(data)
+    public fun decrypt(data: ByteArray, context: ByteArray): ByteArray = handle(agreementFile, AGREEMENT_AD).getPrimitive(CONFIG, HybridDecrypt::class.java).decrypt(data, context)
+    public fun sealLocal(data: ByteArray, context: ByteArray): ByteArray = AndroidKeystore.getAead(WRAPPING_KEY_ALIAS).encrypt(data, LOCAL_AD + context)
+    public fun openLocal(data: ByteArray, context: ByteArray): ByteArray = AndroidKeystore.getAead(WRAPPING_KEY_ALIAS).decrypt(data, LOCAL_AD + context)
+    private fun handle(file: AtomicFile, ad: ByteArray): KeysetHandle =
+        TinkProtoKeysetFormat.parseEncryptedKeyset(file.readFully(), AndroidKeystore.getAead(WRAPPING_KEY_ALIAS), ad, CONFIG)
+
     override fun delete() {
         signingFile.delete()
         agreementFile.delete()
@@ -121,8 +131,9 @@ public class TinkIdentityKeyProvider(baseDir: File) : IdentityKeyProvider {
         private val CONFIG = RegistryConfiguration.get()
         private val SIGNING_AD = "ghostnet.identity.signing.v1".toByteArray()
         private val AGREEMENT_AD = "ghostnet.identity.agreement.v1".toByteArray()
+        private val LOCAL_AD = "ghostnet.local.message.v1".toByteArray()
 
-        private val HPKE_PARAMETERS: HpkeParameters = HpkeParameters.builder()
+        public val HPKE_PARAMETERS: HpkeParameters = HpkeParameters.builder()
             .setVariant(HpkeParameters.Variant.NO_PREFIX)
             .setKemId(HpkeParameters.KemId.DHKEM_X25519_HKDF_SHA256)
             .setKdfId(HpkeParameters.KdfId.HKDF_SHA256)

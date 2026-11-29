@@ -1,5 +1,7 @@
 # Design: Peer Discovery
 
+> Historical milestone draft. The implemented protocol 2 contract is [mesh-completion](../mesh-completion/design.md), authorized by the user's 2026-11-28 pending-feature request. TDR section 13 supersedes differing protocol/storage/platform sketches here; current acceptance is tracked in tasks.md and docs/testing.md.
+
 Implementation note (2026-11-26): the foreground discovery slice is documented in `../network-experience/design.md`. Its narrow `DiscoveryTransport` does not yet implement the full connection/frame adapter below. Session-scoped random aliases, service-data UUID filtering, a 60-second session limit, and foreground-only operation are the current decisions; GATT/HELLO remains planned.
 
 ## Components (`:ghostnet-core`)

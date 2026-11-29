@@ -79,11 +79,12 @@ android {
 
     namespace "com.daemon.ghostnet"
     defaultConfig {
-        applicationId "com.daemon.ghostnet"
+        applicationId (project.hasProperty("ghostnetQa") ? "com.daemon.ghostnet.qa" : "com.daemon.ghostnet")
+        manifestPlaceholders = [ghostnetAppLabel: project.hasProperty("ghostnetQa") ? "GhostNet QA" : "GhostNet"]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 5
+        versionName "1.4"
     }
     signingConfigs {
         debug {

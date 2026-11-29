@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AppState,
   BackHandler,
@@ -22,6 +22,13 @@ import { FoundationScreen } from './FoundationScreen';
 import { NetworkScreen } from './NetworkScreen';
 import { NearbyScreen } from './NearbyScreen';
 import { MessagesScreen } from './MessagesScreen';
+import { ChatScreen } from './ChatScreen';
+import { PairingScreen } from './PairingScreen';
+import { EmergencyScreen } from './EmergencyScreen';
+import { NetworkControls } from '../components/NetworkControls';
+import { useMeshStore } from '../state/meshStore';
+import { useConnectionsStore } from '../state/connectionsStore';
+import { useChatDrafts } from '../state/chatDrafts';
 
 type Tab = 'network' | 'nearby' | 'messages' | 'identity' | 'diagnostics';
 const tabs: { id: Tab; label: string; icon: IconName }[] = [
@@ -32,136 +39,222 @@ const tabs: { id: Tab; label: string; icon: IconName }[] = [
 ];
 
 export function AppShell({ identity }: { identity: IdentitySnapshot }) {
-  const [tab, setTab] = useState<Tab>('network');
+  const [tab, setTabState] = useState<Tab>('network');
+  const [detail, setDetail] = useState<
+    | { kind: 'chat' | 'pair'; peerId: string; returnToChat?: boolean }
+    | { kind: 'emergency' }
+    | null
+  >(null);
+  const setTab = useCallback((next: Tab) => {
+    setDetail(null);
+    setTabState(next);
+  }, []);
+  const meshStart = useMeshStore(s => s.start);
+  useEffect(() => meshStart(), [meshStart]);
+  const connectionsStart = useConnectionsStore(s => s.start);
+  const connectionsRefresh = useConnectionsStore(s => s.refresh);
+  const clearDrafts = useChatDrafts(s => s.clear);
+  useEffect(() => connectionsStart(), [connectionsStart]);
+  useEffect(() => () => clearDrafts(), [clearDrafts]);
   const start = useDiscoveryStore(s => s.start);
   const refresh = useDiscoveryStore(s => s.refresh);
   useEffect(() => start(), [start]);
   useEffect(() => {
     const listener = AppState.addEventListener('change', state => {
-      if (state === 'active') refresh();
+      if (state === 'active') {
+        refresh();
+        connectionsRefresh();
+      }
     });
     return () => listener.remove();
-  }, [refresh]);
+  }, [refresh, connectionsRefresh]);
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (detail) {
+        setDetail(
+          detail.kind === 'pair' && detail.returnToChat
+            ? { kind: 'chat', peerId: detail.peerId }
+            : null,
+        );
+        return true;
+      }
       if (tab === 'network') return false;
       setTab(tab === 'diagnostics' ? 'identity' : 'network');
       return true;
     });
     return () => listener.remove();
-  }, [tab]);
+  }, [tab, detail, setTab]);
   return (
     <SafeAreaView style={styles.safe}>
-      <View style={styles.header}>
-        <View style={styles.brand}>
-          <View style={styles.brandMark}>
-            <GhostMark size={30} dim />
+      {detail?.kind !== 'chat' ? (
+        <View style={styles.header}>
+          <View style={styles.brand}>
+            <View style={styles.brandMark}>
+              <GhostMark size={30} dim />
+            </View>
+            <Text maxFontSizeMultiplier={1.4} style={styles.wordmark}>
+              ghostnet<Text style={styles.brandDot}>.</Text>
+            </Text>
           </View>
-          <Text maxFontSizeMultiplier={1.4} style={styles.wordmark}>
-            ghostnet<Text style={styles.brandDot}>.</Text>
-          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open your identity"
+            onPress={() => setTab('identity')}
+            style={({ pressed }) => [
+              styles.avatar,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.initial}>
+              {Array.from(identity.displayName ?? 'G')[0].toUpperCase()}
+            </Text>
+          </Pressable>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open your identity"
-          onPress={() => setTab('identity')}
-          style={({ pressed }) => [
-            styles.avatar,
-            pressed ? styles.pressed : null,
-          ]}
-        >
-          <Text style={styles.initial}>
-            {identity.displayName?.slice(0, 1).toUpperCase() ?? 'G'}
-          </Text>
-        </Pressable>
-      </View>
-      {tab === 'diagnostics' ? (
+      ) : null}
+      {detail?.kind === 'chat' ? (
+        <ChatScreen
+          key={detail.peerId}
+          peerId={detail.peerId}
+          onBack={() => setDetail(null)}
+          onPair={() =>
+            setDetail({
+              kind: 'pair',
+              peerId: detail.peerId,
+              returnToChat: true,
+            })
+          }
+        />
+      ) : tab === 'diagnostics' ? (
         <FoundationScreen />
       ) : (
         <ScrollView
-          key={tab}
+          key={detail ? detail.kind : tab}
           style={styles.scroll}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {tab === 'network' ? (
-            <NetworkScreen
-              onNearby={() => setTab('nearby')}
-              onIdentity={() => setTab('identity')}
+          {detail?.kind === 'pair' ? (
+            <PairingScreen
+              peerId={detail.peerId}
+              onBack={() =>
+                setDetail(
+                  detail.returnToChat
+                    ? { kind: 'chat', peerId: detail.peerId }
+                    : null,
+                )
+              }
+              onChat={() => {
+                setTabState('messages');
+                setDetail({ kind: 'chat', peerId: detail.peerId });
+              }}
             />
-          ) : null}
-          {tab === 'nearby' ? <NearbyScreen /> : null}
-          {tab === 'messages' ? (
-            <MessagesScreen onNearby={() => setTab('nearby')} />
-          ) : null}
-          {tab === 'identity' ? (
+          ) : detail?.kind === 'emergency' ? (
+            <EmergencyScreen onBack={() => setDetail(null)} />
+          ) : (
             <>
-              <PageHeading
-                eyebrow="ONE PHONE. ONE GHOST."
-                title="Uniquely you."
-                detail="Your local identity, with no sign-up and no server in the middle."
-              />
-              <IdentityCard snapshot={identity} />
+              {tab === 'network' ? (
+                <NetworkScreen
+                  onNearby={() => setTab('nearby')}
+                  onIdentity={() => setTab('identity')}
+                  onEmergency={() => setDetail({ kind: 'emergency' })}
+                />
+              ) : null}
+              {tab === 'nearby' ? (
+                <NearbyScreen
+                  onPair={peerId => setDetail({ kind: 'pair', peerId })}
+                  onChat={peerId => {
+                    setTabState('messages');
+                    setDetail({ kind: 'chat', peerId });
+                  }}
+                />
+              ) : null}
+              {tab === 'messages' ? (
+                <MessagesScreen
+                  onNearby={() => setTab('nearby')}
+                  onChat={peerId => setDetail({ kind: 'chat', peerId })}
+                />
+              ) : null}
+              {tab === 'identity' ? (
+                <>
+                  <PageHeading
+                    eyebrow="ONE PHONE. ONE GHOST."
+                    title="Uniquely you."
+                    detail="Your local identity, with no sign-up and no server in the middle."
+                  />
+                  <IdentityCard snapshot={identity} />
+                  <NetworkControls />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Open diagnostics"
+                    onPress={() => setTab('diagnostics')}
+                    style={({ pressed }) => [
+                      styles.diagnostics,
+                      pressed ? styles.pressed : null,
+                    ]}
+                  >
+                    <Icon name="diagnostics" color={colors.accentText} />
+                    <View style={styles.diagnosticsText}>
+                      <Text style={styles.diagnosticsTitle}>
+                        Under the hood
+                      </Text>
+                      <Text style={styles.diagnosticsDetail}>
+                        Native engine & connection checks
+                      </Text>
+                    </View>
+                    <Icon name="arrow" />
+                  </Pressable>
+                  <Text style={styles.prototype}>
+                    GhostNet · Experimental Android prototype
+                  </Text>
+                </>
+              ) : null}
+            </>
+          )}
+        </ScrollView>
+      )}
+      {detail?.kind !== 'chat' ? (
+        <View accessibilityRole="tablist" style={styles.tabBar}>
+          {tabs.map(item => {
+            const selected =
+              tab === item.id ||
+              (tab === 'diagnostics' && item.id === 'identity');
+            return (
               <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open diagnostics"
-                onPress={() => setTab('diagnostics')}
+                key={item.id}
+                accessibilityRole="tab"
+                accessibilityLabel={`${item.label} tab`}
+                accessibilityState={{ selected }}
+                onPress={() => setTab(item.id)}
                 style={({ pressed }) => [
-                  styles.diagnostics,
+                  styles.tab,
                   pressed ? styles.pressed : null,
                 ]}
               >
-                <Icon name="diagnostics" color={colors.accentText} />
-                <View style={styles.diagnosticsText}>
-                  <Text style={styles.diagnosticsTitle}>Under the hood</Text>
-                  <Text style={styles.diagnosticsDetail}>
-                    Native engine & connection checks
-                  </Text>
+                <View
+                  style={[
+                    styles.tabIcon,
+                    selected ? styles.selectedIcon : null,
+                  ]}
+                >
+                  <Icon
+                    name={item.icon}
+                    color={selected ? colors.accentText : colors.textMuted}
+                  />
                 </View>
-                <Icon name="arrow" />
+                <Text
+                  style={[
+                    styles.tabText,
+                    selected ? styles.selectedText : null,
+                  ]}
+                >
+                  {item.label}
+                </Text>
               </Pressable>
-              <Text style={styles.prototype}>
-                GhostNet · Experimental Android prototype
-              </Text>
-            </>
-          ) : null}
-        </ScrollView>
-      )}
-      <View accessibilityRole="tablist" style={styles.tabBar}>
-        {tabs.map(item => {
-          const selected =
-            tab === item.id ||
-            (tab === 'diagnostics' && item.id === 'identity');
-          return (
-            <Pressable
-              key={item.id}
-              accessibilityRole="tab"
-              accessibilityLabel={`${item.label} tab`}
-              accessibilityState={{ selected }}
-              onPress={() => setTab(item.id)}
-              style={({ pressed }) => [
-                styles.tab,
-                pressed ? styles.pressed : null,
-              ]}
-            >
-              <View
-                style={[styles.tabIcon, selected ? styles.selectedIcon : null]}
-              >
-                <Icon
-                  name={item.icon}
-                  color={selected ? colors.accentText : colors.textMuted}
-                />
-              </View>
-              <Text
-                style={[styles.tabText, selected ? styles.selectedText : null]}
-              >
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+            );
+          })}
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
