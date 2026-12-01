@@ -78,6 +78,25 @@ function Invoke-GhostNetNative {
     }
 }
 
+function Read-GhostNetSigningConfig {
+    # Optional, git-ignored signing.local.json in the project root. Empty values fall back to prompts.
+    param([string]$ProjectRoot)
+    $path = Join-Path $ProjectRoot 'signing.local.json'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    try {
+        $config = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {
+        # Do not include the parser message: it can quote file content, including passwords.
+        throw "signing.local.json is not valid JSON. Fix or delete $path."
+    }
+    [pscustomobject]@{
+        KeystorePath  = [string]$config.keystorePath
+        KeyAlias      = [string]$config.keyAlias
+        StorePassword = [string]$config.storePassword
+        KeyPassword   = [string]$config.keyPassword
+    }
+}
+
 function Get-GhostNetSignature {
     param([string]$Java, [string]$BuildTools, [string]$ApkPath)
     $result = Invoke-GhostNetNative $Java @('-Dfile.encoding=UTF-8', '-jar', (Join-Path $BuildTools 'lib\apksigner.jar'), 'verify', '--print-certs', $ApkPath)
@@ -239,6 +258,18 @@ function Invoke-GhostNetBuildAndRun {
     if ($BuildOnly -and $DeviceSerial) { throw '-BuildOnly and -DeviceSerial cannot be used together.' }
     # ValidateSet accepts any letter case; Gradle task names use the canonical case.
     $Mode = if ($Mode -eq 'Release') { 'Release' } else { 'Debug' }
+    $signingConfig = $null
+    if ($Mode -eq 'Release') {
+        $signingConfig = Read-GhostNetSigningConfig $projectRoot
+        if ($signingConfig) {
+            Write-Host 'Using signing settings from signing.local.json.'
+            # Command-line -KeystorePath / -KeyAlias still take precedence over the file.
+            if ($signingConfig.KeystorePath -and -not $script:GhostNetBoundParameters.ContainsKey('KeystorePath')) {
+                $KeystorePath = [Environment]::ExpandEnvironmentVariables($signingConfig.KeystorePath)
+            }
+            if ($signingConfig.KeyAlias -and -not $KeyAlias) { $KeyAlias = $signingConfig.KeyAlias }
+        }
+    }
     if (-not $env:JAVA_HOME -and (Test-Path -LiteralPath "$env:ProgramFiles\Android\Android Studio\jbr\bin\java.exe")) {
         $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr"
     }
@@ -305,9 +336,20 @@ function Invoke-GhostNetBuildAndRun {
             $storePassword = $null
             $keyPassword = $null
             try {
-                $storePassword = Read-Host 'Keystore password' -AsSecureString
-                $keyPassword = Read-Host 'Key password (Enter to use the keystore password)' -AsSecureString
-                if ($keyPassword.Length -eq 0) { $keyPassword.Dispose(); $keyPassword = $storePassword }
+                if ($signingConfig -and $signingConfig.StorePassword) {
+                    $storePassword = ConvertTo-SecureString -String $signingConfig.StorePassword -AsPlainText -Force
+                    $signingConfig.StorePassword = $null
+                    if ($signingConfig.KeyPassword) {
+                        $keyPassword = ConvertTo-SecureString -String $signingConfig.KeyPassword -AsPlainText -Force
+                    } else {
+                        $keyPassword = $storePassword
+                    }
+                    $signingConfig.KeyPassword = $null
+                } else {
+                    $storePassword = Read-Host 'Keystore password' -AsSecureString
+                    $keyPassword = Read-Host 'Key password (Enter to use the keystore password)' -AsSecureString
+                    if ($keyPassword.Length -eq 0) { $keyPassword.Dispose(); $keyPassword = $storePassword }
+                }
                 Write-Host 'Aligning, signing and verifying the release APK...'
                 $signature = New-GhostNetSignedApk $java $buildTools.FullName $apk $output $KeystorePath $KeyAlias $storePassword $keyPassword
             } finally {
@@ -355,6 +397,8 @@ function Invoke-GhostNetBuildAndRun {
 # Dot-sourcing exposes the signing helpers for validation without starting a build.
 if ($MyInvocation.InvocationName -ne '.') {
     $ErrorActionPreference = 'Stop'
+    # Lets the build function tell explicit -KeystorePath from the default value.
+    $script:GhostNetBoundParameters = $PSBoundParameters
     $exitCode = 0
     try { Invoke-GhostNetBuildAndRun } catch {
         Write-Host "`nBuild and run stopped: $($_.Exception.Message)" -ForegroundColor Red

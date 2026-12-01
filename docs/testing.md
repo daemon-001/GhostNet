@@ -1,4 +1,4 @@
-# GhostNet testing
+﻿# GhostNet testing
 
 Latest feature results are in **Pending feature completion (2026-11-28)** below. Earlier milestone sections record historical scope and do not describe the current feature set.
 
@@ -236,3 +236,68 @@ Use the same 1.2 build on both phones, preserve signing keys and existing identi
 7. Repeat three-phone Auto relay without a hidden direct sender/recipient link, then repeat background opt-in/stop, permission revocation, large system fonts, small/landscape screens and OEM battery constraints. Manual modes are direct-only; control traffic can use other established paths.
 
 These radio/OEM/public-hosting cases and independent protocol review remain unverified. No measured throughput-based ranking, read receipts, default public relay, account recovery, anonymity or guaranteed delivery is claimed.
+
+## Connection reliability, app 1.4 (2026-12-01)
+
+App 1.4 / versionCode 5, core 0.5.0, wire protocol 2, Room schema 4. The Internet mode is removed. This section supersedes the 1.2 acceptance list above for the modes it covers. Everything in it was run in this session.
+
+Devices: Moto G54 5G (USB, Android API 35) and Pixel 7 Pro (wireless ADB, API 37), on the same home Wi-Fi network.
+
+| Executed check | Actual result |
+| --- | --- |
+| Native JVM tests (`:ghostnet-core:testDebugUnitTest`) | **89 passed, 0 failures/errors.** |
+| Core Android instrumentation | **27/27 passed on each phone.** Includes Room 1→2→3→4 and 3→4 migration (Internet mode retired, contact identity and verified flags kept). The physical harness test skips without its coordinator argument. |
+| TypeScript, ESLint, Prettier, Jest | Passed; **61 JS tests in six suites**, after the chat empty-state fix below. |
+
+### Two-phone physical harness (real radios, real Tink, isolated test UID)
+
+`scripts/physical-scenarios.py` with the coordinator on loopback 17990. Times are single observed runs, not guarantees.
+
+| Case | Step | Result |
+| --- | --- | --- |
+| `recovery` | Local Wi-Fi + BLE both live, Auto | PASS (17.4 s setup) |
+| | Moto Wi-Fi off → both select BLE | PASS, 21.1 s |
+| | Bidirectional ciphertext + recipient-signed receipts over BLE | PASS, 15.8 s |
+| | Wi-Fi on → Auto returns to Local Wi-Fi | PASS, 4.6 s |
+| | Bidirectional delivery over Local Wi-Fi | PASS |
+| | Forced BLE stop, native reconnect, cycle 1 / cycle 2 | PASS, 9.5 s / 16.2 s |
+| `strict` | Manual Local Wi-Fi, Wi-Fi disabled while BLE stays live | Message queued; no BLE fallback. PASS |
+| | Local Wi-Fi re-enabled | Queued message resumed over Local Wi-Fi, 2.5 s. PASS |
+
+The first attempt failed before any radio step: the test package's QA identity reported `KEY_UNAVAILABLE` (its Keystore key was gone). Only `com.daemon.ghostnet.core.test` data was cleared and a new QA identity created. A second attempt failed because the Moto's OS Wi-Fi and Bluetooth were off; both were turned on and the runs above followed.
+
+### QA sibling app UI check (`com.daemon.ghostnet.qa`, release, test signing)
+
+Installed next to the owner's 1.3 app on both phones; the owner app and its data were not touched.
+
+- Onboarding created `QA Moto` and `QA Pixel`.
+- Nearby shows the six-mode grid. Wi-Fi Aware shows **Unavailable** on the Moto and Off on the Pixel. Local Wi-Fi and BLE switch to "On · auto reconnect" from Nearby without opening a chat.
+- Each peer card showed `Local Wi-Fi · Live` and `Bluetooth LE · Live` after both modes were enabled on both phones.
+- Connect on the Moto → "Connection request received" on the Pixel → Accept → "You're connected." on both.
+- Chat header showed `Auto · Local Wi-Fi`. "Hello from QA Moto" arrived on the Pixel; the Moto bubble showed the delivered double tick.
+- Not observed in the UI: the `Searching` badge state (both modes were already live) and a UI-level fallback.
+
+Bug found and fixed: the empty chat state ("Start with a hello.") rendered mirrored left-to-right on Android. React Native inverts vertical lists with `scale: -1` on Android, and the empty state only undid `scaleY`. `ChatScreen.tsx` now applies the matching platform transform. JS checks pass and the QA APK was rebuilt (SHA-256 `48618aae75eddd960c53a6cd906471b56a43bc211a8537bbf82d542ffc72609a`), but the corrected empty state has **not yet been seen on a phone**: the only QA chat already contains a message.
+
+### Still unverified in 1.4
+
+- Bluetooth Classic, Wi-Fi Direct and Hotspot two-phone exchange.
+- Wi-Fi Aware: unsupported on the Moto, so no pair test is possible with this pair.
+- App-level background/Doze, OEM battery managers, walking out of range, three-phone relay, all radio concurrency combinations, independent protocol review.
+- The owner's private-signed 1.4 update path (BAT runners) was not exercised.
+
+Normal release rebuilt after the fix: `app/android/app/build/outputs/apk/release/app-release.apk`, `com.daemon.ghostnet` 1.4 / code 5, Gradle test signing, SHA-256 `11666b99e3dd49f6eb66835edcf4214401f65454830b35536b7fe403c9051abd`.
+
+### Classic, Direct and Hotspot harness cases (2026-12-01)
+
+New `--case classic|direct|hotspot` in `scripts/physical-scenarios.py` (not part of `all`; they need Android system dialogs). BLE carries consent and link policy; the mode under test is then selected manually, so delivery must use that mode. The harness test now reports Wi-Fi Direct state and has a `direct` connect command.
+
+| Case | Result |
+| --- | --- |
+| `classic` | **PASS.** Moto found the Pixel, RFCOMM path authenticated on both, manual Classic agreed on both, bidirectional ciphertext with recipient-signed receipts tagged `BLUETOOTH_CLASSIC`. No pairing prompt appeared; the Moto already lists a bond to a device named "Bootloop", most likely the Pixel. Unbonded first-time pairing is therefore not verified. |
+| `direct` | **PASS** on retry. The Moto found the Pixel's GhostNet DNS-SD service in 17.4 s. The Pixel showed Android's "Device connection" dialog; after Connect, the authenticated path was live on both in 28.1 s. Manual Direct was agreed on both; bidirectional ciphertext with recipient-signed receipts tagged `WIFI_DIRECT`. The Pixel's wireless ADB stayed connected. (The first attempt was stopped while the phones were in personal use.) |
+| `hotspot` | **FAIL, partly fixed.** The Pixel hosted a local-only hotspot (2.4 GHz) and the signed invite reached the Moto over BLE. The first join hit `PERMISSION_REQUIRED`: `ConnectivityManager.requestNetwork` needs `CHANGE_NETWORK_STATE`, which no manifest declared, so **the app's Hotspot join could never have worked**. Fixed (below). After the fix Android's join dialog opened on the Moto but stayed on "Searching for device…" until the 30 s request timeout, twice. The hotspot appeared in the Moto's Wi-Fi scans only intermittently. Not yet tried: Moto hosting and Pixel joining (the Pixel reports STA+STA concurrency), or a longer join timeout. |
+
+Harness note: running the full core instrumentation suite in `com.daemon.ghostnet.core.test` leaves the physical harness's stored QA identity with `KEY_UNAVAILABLE`. The suite's identity/Keystore tests share that test UID. This affects only the test package; clear its data before the next physical run. The owner app and the QA sibling use separate UIDs and Keystores.
+
+Fix: `ghostnet-core/src/main/AndroidManifest.xml` now declares the normal permission `android.permission.CHANGE_NETWORK_STATE` (granted at install, no prompt), required by the Android reference for `ConnectivityManager.requestNetwork`. Core and host lint passed; the merged release APK lists the permission. Normal release rebuilt: `com.daemon.ghostnet` 1.4 / code 5, Gradle test signing, SHA-256 `bb75b25e2e700ddd8e8d46fd8af8c2645db3cc1c20cf6e8baa25e443a82a2311`. The QA sibling APK on the phones predates this fix.

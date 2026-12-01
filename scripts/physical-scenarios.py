@@ -71,7 +71,74 @@ def exchange(mode, label):
     wait_for(f'{label}: bidirectional ciphertext/recipient receipts via {mode}', delivered, 35)
 
 
+def adapter(state, role, mode):
+    return next((a for a in state[role]['adapters'] if a['mode'] == mode), {})
+
+
+def ble_bootstrap():
+    """BLE carries consent and the signed link policy; the mode under test is then forced manually."""
+    for role in ('moto', 'pixel'):
+        command(role, 'enable', mode='BLE')
+    wait_for('bootstrap: BLE live on both', lambda s: all(live(s, r, 'BLE') for r in ('moto', 'pixel')), 65)
+    if not all(peer(api('/state'), r).get('trust') == 'TRUSTED' for r in ('moto', 'pixel')):
+        for role in ('moto', 'pixel'):
+            command(role, 'accept')
+        wait_for('bootstrap: mutual contact consent', lambda s: all(peer(s, r).get('trust') == 'TRUSTED' for r in ('moto', 'pixel')))
+
+
+def manual_exchange(mode, label):
+    command('moto', 'select', mode=mode)
+    wait_for(f'manual {mode} agreed by both phones', lambda s: selected(s, mode))
+    exchange(mode, label)
+    command('moto', 'select', mode='AUTO')
+
+
+def dialog(text):
+    print(f'ACTION REQUIRED: {text}', flush=True)
+
+
+def run_radio_case(case):
+    """Cases needing Android system dialogs. Not part of 'all'."""
+    ble_bootstrap()
+    if case == 'classic':
+        for role in ('moto', 'pixel'):
+            command(role, 'enable', mode='BLUETOOTH_CLASSIC')
+        command('pixel', 'discoverable')
+        dialog('Pixel: allow Bluetooth discoverability')
+        wait_for('Classic: Moto finds a GhostNet candidate', lambda s: len(adapter(s, 'moto', 'BLUETOOTH_CLASSIC').get('candidates', [])) > 0, 180)
+        command('moto', 'classic')
+        dialog('both phones: confirm the Bluetooth pairing code')
+        wait_for('Classic: authenticated path live on both', lambda s: all(live(s, r, 'BLUETOOTH_CLASSIC') for r in ('moto', 'pixel')), 180)
+        manual_exchange('BLUETOOTH_CLASSIC', 'manual Classic')
+        for role in ('moto', 'pixel'):
+            command(role, 'disable', mode='BLUETOOTH_CLASSIC')
+    if case == 'direct':
+        for role in ('moto', 'pixel'):
+            command(role, 'enable', mode='WIFI_DIRECT')
+        wait_for('Direct: Moto finds a GhostNet service', lambda s: len(s['moto'].get('direct', {}).get('candidates', [])) > 0, 75)
+        command('moto', 'direct')
+        dialog('Pixel: accept the Wi-Fi Direct invitation')
+        wait_for('Direct: authenticated path live on both', lambda s: all(live(s, r, 'WIFI_DIRECT') for r in ('moto', 'pixel')), 180)
+        manual_exchange('WIFI_DIRECT', 'manual Direct')
+        for role in ('moto', 'pixel'):
+            command(role, 'disable', mode='WIFI_DIRECT')
+    if case == 'hotspot':
+        # The Pixel hosts: it has STA+AP concurrency, so its wireless ADB link survives. The USB Moto joins.
+        command('pixel', 'enable', mode='HOTSPOT')
+        wait_for('Hotspot: Pixel hosting', lambda s: adapter(s, 'pixel', 'HOTSPOT').get('state') == 'HOSTING', 30)
+        command('pixel', 'hotspotInvite')
+        wait_for('Hotspot: invitation reached Moto over BLE', lambda s: len(adapter(s, 'moto', 'HOTSPOT').get('candidates', [])) > 0, 30)
+        command('moto', 'hotspotAccept')
+        dialog('Moto: approve joining the GhostNet hotspot')
+        wait_for('Hotspot: authenticated path live on both', lambda s: all(live(s, r, 'HOTSPOT') for r in ('moto', 'pixel')), 180)
+        manual_exchange('HOTSPOT', 'manual Hotspot')
+        command('pixel', 'disable', mode='HOTSPOT')
+
+
 def run(case, usb):
+    if case in ('classic', 'direct', 'hotspot'):
+        run_radio_case(case)
+        return
     if case in ('recovery', 'strict'):
         for role in ('moto', 'pixel'):
             command(role, 'enable', mode='LOCAL_WIFI')
@@ -138,7 +205,7 @@ def run(case, usb):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--case', choices=['all', 'lan', 'ble', 'recovery', 'strict'], default='all')
+    parser.add_argument('--case', choices=['all', 'lan', 'ble', 'recovery', 'strict', 'classic', 'direct', 'hotspot'], default='all')
     parser.add_argument('--usb')
     args = parser.parse_args()
     output = Path(__file__).resolve().parent.parent/'build'/'physical-tests'/f'results-{args.case}.json'

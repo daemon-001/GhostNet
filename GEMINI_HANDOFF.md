@@ -1,4 +1,4 @@
-# GhostNet handover to Gemini
+# GhostNet handover to kiro
 
 Updated: 2026-11-29. Workspace: `D:\Workspace\Project\Android-Studio\GhostNet`.
 

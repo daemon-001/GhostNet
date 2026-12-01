@@ -53,6 +53,7 @@ class PhysicalConnectionsTest {
                         .put("id",message.id).put("text",message.body).put("outgoing",message.outgoing).put("state",message.state).put("mode",message.connectionMode) }))
                     .put("adapters",JSONArray(listOf(engine.lan.state.value,engine.hotspot.state.value,engine.classic.refresh(),engine.aware.refresh()).map { adapter -> JSONObject()
                         .put("mode",adapter.mode).put("state",adapter.state).put("error",adapter.errorCode).put("candidates",JSONArray(adapter.candidates)) }))
+                    .put("direct",engine.wifi.state.value.let { direct -> JSONObject().put("state",direct.state).put("error",direct.errorCode).put("candidates",JSONArray(direct.peers)) })
                     .put("ble",engine.discovery.state.value.state.name).put("advertising",engine.discovery.state.value.advertising).put("sightings",engine.discovery.state.value.peers.size)
                     .put("rejection",snapshot.rejectionCode).put("rejections",JSONObject(engine.mesh.diagnostics().rejectionCounts))
                 val response = request("$endpoint/poll",status)
@@ -72,6 +73,7 @@ class PhysicalConnectionsTest {
                                 engine.mesh.sendText(requireNotNull(peer).id,text)
                             }
                             "classic" -> engine.classic.connect(engine.classic.state.value.candidates.first())
+                            "direct" -> engine.wifi.connect(engine.wifi.state.value.peers.first())
                             "discoverable" -> context.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION,120).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             "hotspotInvite" -> engine.mesh.inviteToNetwork(requireNotNull(peer).id,engine.hotspot.invitation())
                             "hotspotAccept" -> engine.hotspot.accept(requireNotNull(peer).id)

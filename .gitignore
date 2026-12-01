@@ -16,6 +16,8 @@
 *.pem
 *.key
 keystore.properties
+# Local release-signing passwords read by build-and-run.bat / build-and-save.bat.
+signing.local.json
 # Environment files. Commit a values-free .env.example if one is ever needed.
 .env
 .env.*

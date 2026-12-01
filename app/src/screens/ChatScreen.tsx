@@ -733,7 +733,8 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingHorizontal: 32,
     paddingVertical: 48,
-    transform: [{ scaleY: -1 }],
+    // Undo the inverted FlatList transform; React Native flips both axes on Android.
+    transform: Platform.OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }],
   },
   emptyTitle: { color: colors.text, fontSize: 19, fontWeight: '600' },
   emptyText: {
