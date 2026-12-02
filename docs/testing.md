@@ -301,3 +301,11 @@ New `--case classic|direct|hotspot` in `scripts/physical-scenarios.py` (not part
 Harness note: running the full core instrumentation suite in `com.daemon.ghostnet.core.test` leaves the physical harness's stored QA identity with `KEY_UNAVAILABLE`. The suite's identity/Keystore tests share that test UID. This affects only the test package; clear its data before the next physical run. The owner app and the QA sibling use separate UIDs and Keystores.
 
 Fix: `ghostnet-core/src/main/AndroidManifest.xml` now declares the normal permission `android.permission.CHANGE_NETWORK_STATE` (granted at install, no prompt), required by the Android reference for `ConnectivityManager.requestNetwork`. Core and host lint passed; the merged release APK lists the permission. Normal release rebuilt: `com.daemon.ghostnet` 1.4 / code 5, Gradle test signing, SHA-256 `bb75b25e2e700ddd8e8d46fd8af8c2645db3cc1c20cf6e8baa25e443a82a2311`. The QA sibling APK on the phones predates this fix.
+## Auto mesh network (2026-12-02)
+
+| Check | Result |
+| --- | --- |
+| `gradlew :ghostnet-core:testDebugUnitTest --offline` | Passed, 108 tests including `NetworkRolePolicyTest` (11), `NetworkOrchestratorTest` (4), `RadioEnablePolicyTest` (4). |
+| `gradlew :app:compileDebugKotlin --offline` | Passed. |
+| `npm run typecheck`, `eslint .`, `format:check`, `jest` | Passed, 63 Jest tests. |
+| Physical devices | **Not run.** Role selection, Hub (host plus join), radio prompts and cross-hotspot relay are untested on hardware. The earlier hotspot case above still failed at the join step and this change does not address that. |

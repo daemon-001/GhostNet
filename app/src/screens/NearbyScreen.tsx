@@ -1,21 +1,28 @@
-import React, { useState } from 'react';
-import { FadeIn, PressableScale, stagger } from '../components/Motion';
+import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../components/Button';
-import {
-  DiscoveryControl,
-  discoveryCopy,
-} from '../components/DiscoveryControl';
 import { GhostMark } from '../components/GhostMark';
 import { MeshError, meshStyles as s } from '../components/MeshUI';
-import { PageHeading, Tag } from '../components/ScreenUI';
+import { FadeIn, stagger } from '../components/Motion';
+import { discoveryCopy } from '../components/NetworkStatus';
 import { useDiscoveryStore } from '../state/discoveryStore';
 import { useMeshStore } from '../state/meshStore';
 import { colors } from '../theme/colors';
 import type { MeshPeer } from '../native/mesh';
 import { connectContact } from '../native/mesh';
-import { ConnectionHub } from '../components/ConnectionHub';
-import { NearbyConnections } from '../components/NearbyConnections';
+
+type Person = { key: string; name: string; peer: MeshPeer | undefined };
+
+function statusLine(peer: MeshPeer | undefined): string {
+  if (!peer?.connected) return 'Not connected';
+  if (peer.trust === 'TRUSTED') {
+    const path = peer.connections.find(item => item.online);
+    return path ? `Connected · ${path.label}` : 'Connected';
+  }
+  if (peer.confirmedRemote && !peer.confirmedLocal) return 'Wants to connect';
+  if (peer.confirmedLocal) return 'Waiting for their acceptance';
+  return 'Ready to connect';
+}
 
 export function NearbyScreen({
   onPair,
@@ -28,226 +35,90 @@ export function NearbyScreen({
   const mesh = useMeshStore(state => state.snapshot);
   const act = useMeshStore(state => state.act);
   const busy = useMeshStore(state => state.busy);
-  const [selected, setSelected] = useState<string | null>(null);
-  const active = snapshot?.state === 'DISCOVERING';
-  const rows: {
-    key: string;
-    peer: MeshPeer | undefined;
-    name: string;
-    rssi: number | undefined;
-    seen: boolean;
-  }[] = (snapshot?.peers ?? []).map(sighting => ({
-    key: sighting.token,
-    peer: mesh?.peers.find(p => p.id === sighting.publicId),
-    name:
-      mesh?.peers.find(p => p.id === sighting.publicId)?.name ??
-      sighting.displayName ??
-      'Nearby phone',
-    rssi: sighting.rssi,
-    seen: sighting.state === 'DISCOVERED',
-  }));
+  const people: Person[] = [];
+  let unnamed = 0;
+  for (const sighting of snapshot?.peers ?? []) {
+    const peer = mesh?.peers.find(p => p.id === sighting.publicId);
+    const name = peer?.name ?? sighting.displayName;
+    if (!name) unnamed += 1;
+    else if (!people.some(person => person.peer?.id === peer?.id && peer))
+      people.push({ key: sighting.token, name, peer });
+  }
   for (const peer of mesh?.peers.filter(p => p.connected) ?? []) {
-    if (!rows.some(row => row.peer?.id === peer.id))
-      rows.push({
-        key: peer.id,
-        peer,
-        name: peer.name,
-        rssi: undefined as number | undefined,
-        seen: false,
-      });
+    if (!people.some(person => person.peer?.id === peer.id))
+      people.push({ key: peer.id, name: peer.name, peer });
   }
   return (
     <>
-      <PageHeading
-        eyebrow="PEOPLE, NOT SERVERS"
-        title="Who’s out there?"
-        detail="Find a person, send a request, and connect. Their chosen name appears when your phones meet."
-      />
-      <View style={styles.header}>
-        <Tag
-          label={
-            active
-              ? `SCANNING · ${snapshot?.remainingSeconds}s`
-              : 'DISCOVERY OFF'
-          }
-          live={active}
-        />
-        <Text style={s.body}>
-          {mesh ? mesh.peers.filter(p => p.connected).length : '—'} connected
-        </Text>
-      </View>
-      <NearbyConnections />
-      {rows.length ? (
-        rows.map((row, index) => (
-          <FadeIn key={row.key} delay={stagger(index)}>
+      {people.length ? (
+        people.map((person, index) => (
+          <FadeIn key={person.key} delay={stagger(index)}>
             <View style={s.panel}>
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel={`Inspect ${row.name}`}
-                accessibilityState={{ expanded: selected === row.key }}
-                onPress={() =>
-                  setSelected(selected === row.key ? null : row.key)
-                }
-                style={({ pressed }) => [
-                  styles.peerRow,
-                  pressed ? styles.pressed : null,
-                ]}
-              >
+              <View style={styles.row}>
                 <View style={styles.avatar}>
-                  <GhostMark size={36} dim />
+                  <GhostMark size={32} dim />
                 </View>
-                <View style={styles.nameColumn}>
-                  <Text style={s.title}>{row.name}</Text>
-                  <Text style={s.body}>
-                    {row.peer?.connected
-                      ? row.peer.trust === 'TRUSTED'
-                        ? 'Connected · saved contact'
-                        : row.peer.confirmedRemote && !row.peer.confirmedLocal
-                        ? 'Connection request received'
-                        : row.peer.confirmedLocal
-                        ? 'Waiting for their acceptance'
-                        : 'Ready to connect'
-                      : row.name === 'Nearby phone'
-                      ? 'Learning their name…'
-                      : row.seen
-                      ? 'Discovered · not connected'
-                      : 'Known · no recent sighting'}
+                <View style={styles.text}>
+                  <Text numberOfLines={1} style={s.title}>
+                    {person.name}
                   </Text>
+                  <Text style={s.body}>{statusLine(person.peer)}</Text>
                 </View>
-                {row.rssi !== undefined ? (
-                  <Text style={styles.signal}>{row.rssi} dBm</Text>
-                ) : null}
-              </PressableScale>
-              {row.peer ? (
-                <View style={styles.paths}>
-                  {row.peer.connections
-                    .filter(path => path.online || path.possible)
-                    .map(path => (
-                      <View
-                        key={path.mode}
-                        style={[
-                          styles.path,
-                          path.online ? styles.livePath : null,
-                        ]}
-                      >
-                        <Text style={styles.pathText}>
-                          {path.label} · {path.online ? 'Live' : 'Searching'}
-                        </Text>
-                      </View>
-                    ))}
-                  {row.peer.connected &&
-                  !row.peer.connections.some(
-                    path => path.possible || path.online,
-                  ) ? (
-                    <Text style={s.body}>Learning shared connections…</Text>
-                  ) : null}
-                </View>
-              ) : null}
-              {row.peer?.connected ? (
+              </View>
+              {person.peer?.connected ? (
                 <Button
                   label={
-                    row.peer.trust === 'TRUSTED'
-                      ? `Message ${row.name}`
-                      : row.peer.confirmedRemote && !row.peer.confirmedLocal
-                      ? `Accept ${row.name}`
-                      : `Connect with ${row.name}`
+                    person.peer.trust === 'TRUSTED'
+                      ? `Message ${person.name}`
+                      : person.peer.confirmedRemote &&
+                        !person.peer.confirmedLocal
+                      ? `Accept ${person.name}`
+                      : `Connect with ${person.name}`
                   }
                   disabled={busy}
                   onPress={async () => {
-                    if (row.peer) {
-                      if (row.peer.trust === 'TRUSTED') onChat(row.peer.id);
-                      else if (
-                        await act(() => connectContact(row.peer!.id, true))
-                      )
-                        onPair(row.peer.id);
-                    }
+                    const peer = person.peer;
+                    if (!peer) return;
+                    if (peer.trust === 'TRUSTED') onChat(peer.id);
+                    else if (await act(() => connectContact(peer.id, true)))
+                      onPair(peer.id);
                   }}
                   variant={
-                    row.peer.trust === 'TRUSTED' ? 'primary' : 'secondary'
+                    person.peer.trust === 'TRUSTED' ? 'primary' : 'secondary'
                   }
                 />
-              ) : row.name === 'Nearby phone' ? (
-                <Text style={s.body}>
-                  Keep the latest GhostNet open on both phones to exchange
-                  names.
-                </Text>
-              ) : null}
-              {selected === row.key ? (
-                <>
-                  <Text style={s.body}>
-                    A name is chosen by the other person. Accept people you
-                    recognize. You can compare identity details for extra
-                    assurance.
-                  </Text>
-                  {row.peer ? (
-                    <Text selectable style={styles.fingerprint}>
-                      {row.peer.fingerprint}
-                    </Text>
-                  ) : null}
-                  <Text style={s.body}>
-                    Signal strength is a radio reading, not a distance.
-                  </Text>
-                  {row.peer ? (
-                    <ConnectionHub peerId={row.peer.id} expanded />
-                  ) : null}
-                </>
               ) : null}
             </View>
           </FadeIn>
         ))
       ) : (
         <View style={[s.panel, styles.empty]}>
-          <GhostMark size={78} dim />
+          <GhostMark size={72} dim />
           <Text style={s.title}>
-            {active
+            {snapshot?.state === 'DISCOVERING'
               ? 'Quiet in the ghosthood'
-              : 'Your people are one scan away'}
+              : discoveryCopy(snapshot?.state).title}
           </Text>
           <Text style={styles.emptyText}>
-            {active
-              ? 'Open discovery on another Android phone nearby. Its chosen name will appear after the phones connect.'
+            {snapshot?.state === 'DISCOVERING'
+              ? 'Open GhostNet on another phone nearby. Its name appears here.'
               : discoveryCopy(snapshot?.state).detail}
           </Text>
         </View>
       )}
-      {!active && snapshot?.state !== 'IDLE' ? (
-        <Text accessibilityLiveRegion="polite" style={s.body}>
-          {discoveryCopy(snapshot?.state).title}
+      {unnamed ? (
+        <Text accessibilityLiveRegion="polite" style={styles.more}>
+          {unnamed === 1
+            ? 'Finding the name of 1 more phone…'
+            : `Finding the names of ${unnamed} more phones…`}
         </Text>
       ) : null}
-      <DiscoveryControl />
       <MeshError />
-      <Text style={s.body}>
-        Your name is exchanged with nearby GhostNet phones during connection.
-        The public Bluetooth broadcast carries a random alias.
-      </Text>
     </>
   );
 }
 const styles = StyleSheet.create({
-  paths: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  path: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  livePath: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
-  pathText: { color: colors.text, fontSize: 12, lineHeight: 18 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  peerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 64,
-  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   avatar: {
     width: 48,
     height: 48,
@@ -256,20 +127,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  nameColumn: { flex: 1, gap: 6 },
-  signal: { color: colors.accentText, fontSize: 11 },
-  pressed: { opacity: 0.65 },
-  fingerprint: {
-    fontFamily: 'monospace',
-    color: colors.accentText,
-    fontSize: 15,
-    lineHeight: 25,
-  },
-  empty: { alignItems: 'center', gap: 24, paddingVertical: 40 },
+  text: { flex: 1, gap: 4 },
+  more: { color: colors.textMuted, fontSize: 13, textAlign: 'center' },
+  empty: { alignItems: 'center', gap: 16, paddingVertical: 40 },
   emptyText: {
     color: colors.textMuted,
     fontSize: 14,
-    lineHeight: 23,
+    lineHeight: 22,
     textAlign: 'center',
   },
 });

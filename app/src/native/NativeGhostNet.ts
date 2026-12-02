@@ -93,6 +93,10 @@ export type NativeConnectionsSnapshot = {
   adapters: NativeConnectionAdapter[];
   hotspotOffers: string[];
   enabledModes: string[];
+  /** SEARCHING, ROOT, HUB or LEAF. Chosen by native code, never by the UI. */
+  role?: string;
+  bluetoothOn?: boolean;
+  wifiOn?: boolean;
 };
 
 export type NativeWifiSnapshot = {

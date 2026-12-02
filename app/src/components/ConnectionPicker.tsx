@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Modal,
   Pressable,
@@ -14,8 +14,6 @@ import { connectionModes, modeLabel } from '../native/connectionModes';
 import type { ConnectionMode } from '../native/connectionModes';
 import { setConnectionMode } from '../native/mesh';
 import type { MeshPeer } from '../native/mesh';
-import { ConnectionHub } from './ConnectionHub';
-import { Button } from './Button';
 import { MeshError } from './MeshUI';
 import { colors } from '../theme/colors';
 
@@ -31,12 +29,8 @@ export function ConnectionPicker({
   const busy = useMeshStore(state => state.busy);
   const act = useMeshStore(state => state.act);
   const adapters = useConnectionsStore(state => state.snapshot?.adapters);
-  const [manage, setManage] = useState(false);
   const insets = useSafeAreaInsets();
-  const close = () => {
-    setManage(false);
-    onClose();
-  };
+  const close = onClose;
   async function select(mode: ConnectionMode) {
     if (peer && (await act(() => setConnectionMode(peer.id, mode)))) close();
   }
@@ -63,14 +57,12 @@ export function ConnectionPicker({
           <View style={styles.heading}>
             <View style={styles.flex}>
               <Text accessibilityRole="header" style={styles.title}>
-                {manage ? 'Manage connections' : 'Connection for this chat'}
+                Connection for this chat
               </Text>
               <Text style={styles.detail}>
-                {manage
-                  ? 'Enable a mode on both phones.'
-                  : `Only live paths to ${
-                      peer?.name ?? 'this person'
-                    } are online.`}
+                {`Only live paths to ${
+                  peer?.name ?? 'this person'
+                } are online.`}
               </Text>
             </View>
             <Pressable
@@ -86,116 +78,100 @@ export function ConnectionPicker({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.content}
           >
-            {manage ? (
-              <>
-                <Button
-                  label="Back to chat connection choices"
-                  variant="secondary"
-                  onPress={() => setManage(false)}
-                />
-                <ConnectionHub expanded peerId={peer?.id} />
-              </>
-            ) : (
-              <>
-                <Pressable
-                  accessibilityRole="radio"
-                  accessibilityLabel="Use Auto connection"
-                  accessibilityState={{
-                    checked: peer?.preference === 'AUTO',
-                    disabled: busy,
-                  }}
-                  disabled={busy}
-                  onPress={() => select('AUTO')}
-                  style={[
-                    styles.choice,
-                    peer?.preference === 'AUTO' ? styles.selected : null,
-                  ]}
-                >
-                  <View style={styles.autoIcon}>
-                    <Text style={styles.autoText}>A</Text>
-                  </View>
-                  <View style={styles.flex}>
-                    <Text style={styles.label}>Auto</Text>
-                    <Text style={styles.detail}>
-                      {peer?.selectedMode
-                        ? `Currently ${modeLabel(peer.selectedMode)}`
-                        : 'Choose the best live connection'}
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.radio,
-                      peer?.preference === 'AUTO' ? styles.checked : null,
-                    ]}
-                  />
-                </Pressable>
-                {connectionModes.map(mode => {
-                  const online =
-                    peer?.connections.some(
-                      path => path.mode === mode.id && path.online,
-                    ) ?? false;
-                  const unsupported =
-                    adapters?.find(adapter => adapter.mode === mode.id)
-                      ?.state === 'UNSUPPORTED';
-                  const disabled = busy || !online || !peer?.modeNegotiated;
-                  const selected = peer?.preference === mode.id;
-                  return (
-                    <Pressable
-                      key={mode.id}
-                      accessibilityRole="radio"
-                      accessibilityLabel={`Use ${mode.label}`}
-                      accessibilityState={{ checked: selected, disabled }}
-                      disabled={disabled}
-                      onPress={() => select(mode.id)}
-                      style={[
-                        styles.choice,
-                        selected ? styles.selected : null,
-                        !online ? styles.offline : null,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.statusDot,
-                          online ? styles.onlineDot : null,
-                        ]}
-                      />
-                      <View style={styles.flex}>
-                        <Text style={styles.label}>{mode.label}</Text>
-                        <Text style={styles.detail}>
-                          {unsupported
-                            ? 'Not supported on this phone'
-                            : online
-                            ? peer?.modeNegotiated
-                              ? 'Online with this person'
-                              : 'Update both apps to choose manually'
-                            : 'No connection to this person yet'}
-                        </Text>
-                      </View>
-                      <View
-                        style={[styles.radio, selected ? styles.checked : null]}
-                      />
-                    </Pressable>
-                  );
-                })}
-                {peer?.connectionState === 'PREFERENCE_CONFLICT' ? (
-                  <Text style={styles.warning}>
-                    Your choices differ. The other phone chose{' '}
-                    {modeLabel(peer.remotePreference)}. Choose Auto or agree on
-                    the same mode.
+            <>
+              <Pressable
+                accessibilityRole="radio"
+                accessibilityLabel="Use Auto connection"
+                accessibilityState={{
+                  checked: peer?.preference === 'AUTO',
+                  disabled: busy,
+                }}
+                disabled={busy}
+                onPress={() => select('AUTO')}
+                style={[
+                  styles.choice,
+                  peer?.preference === 'AUTO' ? styles.selected : null,
+                ]}
+              >
+                <View style={styles.autoIcon}>
+                  <Text style={styles.autoText}>A</Text>
+                </View>
+                <View style={styles.flex}>
+                  <Text style={styles.label}>Auto</Text>
+                  <Text style={styles.detail}>
+                    {peer?.selectedMode
+                      ? `Currently ${modeLabel(peer.selectedMode)}`
+                      : 'Choose the best live connection'}
                   </Text>
-                ) : null}
-                <Text style={styles.note}>
-                  A fixed mode uses that direct connection only. Messages wait
-                  if it disconnects. Auto can switch connections and use relays.
-                </Text>
-                <MeshError />
-                <Button
-                  label="Manage available connections"
-                  variant="secondary"
-                  onPress={() => setManage(true)}
+                </View>
+                <View
+                  style={[
+                    styles.radio,
+                    peer?.preference === 'AUTO' ? styles.checked : null,
+                  ]}
                 />
-              </>
-            )}
+              </Pressable>
+              {connectionModes.map(mode => {
+                const online =
+                  peer?.connections.some(
+                    path => path.mode === mode.id && path.online,
+                  ) ?? false;
+                const unsupported =
+                  adapters?.find(adapter => adapter.mode === mode.id)?.state ===
+                  'UNSUPPORTED';
+                const disabled = busy || !online || !peer?.modeNegotiated;
+                const selected = peer?.preference === mode.id;
+                return (
+                  <Pressable
+                    key={mode.id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`Use ${mode.label}`}
+                    accessibilityState={{ checked: selected, disabled }}
+                    disabled={disabled}
+                    onPress={() => select(mode.id)}
+                    style={[
+                      styles.choice,
+                      selected ? styles.selected : null,
+                      !online ? styles.offline : null,
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.statusDot,
+                        online ? styles.onlineDot : null,
+                      ]}
+                    />
+                    <View style={styles.flex}>
+                      <Text style={styles.label}>{mode.label}</Text>
+                      <Text style={styles.detail}>
+                        {unsupported
+                          ? 'Not supported on this phone'
+                          : online
+                          ? peer?.modeNegotiated
+                            ? 'Online with this person'
+                            : 'Update both apps to choose manually'
+                          : 'No connection to this person yet'}
+                      </Text>
+                    </View>
+                    <View
+                      style={[styles.radio, selected ? styles.checked : null]}
+                    />
+                  </Pressable>
+                );
+              })}
+              {peer?.connectionState === 'PREFERENCE_CONFLICT' ? (
+                <Text style={styles.warning}>
+                  Your choices differ. The other phone chose{' '}
+                  {modeLabel(peer.remotePreference)}. Choose Auto or agree on
+                  the same mode.
+                </Text>
+              ) : null}
+              <Text style={styles.note}>
+                A fixed mode uses that direct connection only. Messages wait if
+                it disconnects. Auto can switch connections and use relays.
+              </Text>
+              <MeshError />
+            </>
           </ScrollView>
         </View>
       </View>

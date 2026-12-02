@@ -279,3 +279,17 @@ The user requested real two-phone stability tests, connection controls in Nearby
 | Receipt cache | A successfully handed-off signed receipt becomes idle until duplicate DATA requests it again. Route changes wake active pending work, not all historical receipt caches. This bounds repeated BLE traffic while preserving authenticated delivery and resend recovery. |
 | QA isolation | The Moto's installed app uses the owner's private release certificate. Native physical tests use the separate core instrumentation UID; `-PghostnetQa=true` builds a clearly labeled sibling app (`com.daemon.ghostnet.qa`) with independent storage. No uninstall, identity reset or user history migration is used to bypass signing. Normal BAT runners retain their private-signing workflow. |
 | Test evidence | Local loopback controls are confined to the opt-in instrumentation APK. The coordinator and scenario runner assert actual owned-device messages, signed receipts, selected modes and recovery; no fake production peers or receipt states. Exact results and unresolved acceptance remain in `docs/testing.md`. |
+
+## 16. Auto mesh network (2026-12-02)
+
+The user asked for a device-only network that forms by itself, extends through phones that can host and join at once, and shows no manual Wi-Fi or Bluetooth controls. Requirements, design and open tasks are in .kiro/specs/auto-mesh-network/.
+
+| Topic | Decision |
+| --- | --- |
+| Radios | Android 10+ does not let apps switch Wi-Fi or Bluetooth on silently. The app detects the state every 3 s and shows the system prompt (Bluetooth enable dialog, Wi-Fi settings panel) while in the foreground, with back-off. It does not claim silent control. |
+| Roles | Pure NetworkRolePolicy: Root hosts, Hub joins and hosts (needs isStaApConcurrencySupported()), Leaf only joins. Ties between two hosts go to the lower public ID. No wire change. |
+| Hotspot adapter | Host and join state are separate. The old shared generation counter cancelled a host start when a join began, which blocked Hub behaviour. |
+| Secrets | Hotspot password no longer crosses the bridge. |
+| Permissions | Requested on app open after identity setup, at the product owner's request, instead of on a per-feature tap. |
+| Dependencies | None added. |
+

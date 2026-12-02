@@ -19,6 +19,9 @@ import com.daemon.ghostnet.core.transport.LanTransport
 import com.daemon.ghostnet.core.transport.HotspotTransport
 import com.daemon.ghostnet.core.transport.ClassicBluetoothTransport
 import com.daemon.ghostnet.core.transport.AwareTransport
+import com.daemon.ghostnet.core.transport.Radio
+import com.daemon.ghostnet.core.transport.RadioGuard
+import com.daemon.ghostnet.core.mesh.NetworkOrchestrator
 import com.daemon.ghostnet.core.mesh.ConnectionMode
 import com.daemon.ghostnet.core.mesh.MeshLink
 import com.daemon.ghostnet.core.identity.IdentityState
@@ -56,6 +59,10 @@ public class GhostNetEngine private constructor(
     public val hotspot: HotspotTransport,
     public val classic: ClassicBluetoothTransport,
     public val aware: AwareTransport,
+    /** Watches Wi-Fi and Bluetooth and asks Android to turn them back on while the network is wanted. */
+    public val radios: RadioGuard,
+    /** Picks Root, Hub or Leaf and drives the hotspot without any manual action. */
+    public val network: NetworkOrchestrator,
 ) {
     @Volatile public var foreground: Boolean = false
     @Volatile public var backgroundActive: Boolean = false
@@ -90,6 +97,7 @@ public class GhostNetEngine private constructor(
     public suspend fun reconcileConnections() { controls.withLock {
         if(!foreground && !backgroundActive) return@withLock
         restoreChoices()
+        if(foreground) radios.ensure(wantedRadios(mutableEnabled.value)) else radios.read()
         for(mode in mutableEnabled.value) {
             try {
                 when(mode) {
@@ -101,12 +109,17 @@ public class GhostNetEngine private constructor(
                     ConnectionMode.BLUETOOTH_CLASSIC -> classic.maintain()
                     ConnectionMode.WIFI_AWARE -> if(aware.refresh().state in listOf("IDLE","ERROR")) retry(mode) { aware.stop();aware.start() }
                     ConnectionMode.WIFI_DIRECT -> wifi.maintain()
-                    ConnectionMode.HOTSPOT -> if(hotspot.refresh().state in listOf("IDLE","ERROR")) retry(mode) { hotspot.start() }
+                    ConnectionMode.HOTSPOT -> identity.state.value.publicIdHex?.let { local ->
+                        if(radios.status.value.wifiOn) network.reconcile(local,mesh.state.value.peers) }
                     else -> Unit
                 }
             } catch(e: CancellationException) { throw e } catch (_: Exception) { log.warn("connections.recovery_failed") }
         }
     } }
+    private fun wantedRadios(modes: Set<ConnectionMode>): Set<Radio> = buildSet {
+        if(modes.any { it == ConnectionMode.BLE || it == ConnectionMode.BLUETOOTH_CLASSIC }) add(Radio.BLUETOOTH)
+        if(modes.any { it != ConnectionMode.BLE && it != ConnectionMode.BLUETOOTH_CLASSIC }) add(Radio.WIFI)
+    }
     private fun retry(mode: ConnectionMode, action: () -> Unit) {
         val now = SystemClock.elapsedRealtime()
         if(now >= (retryAt[mode] ?: 0)) { retryAt[mode] = now + 20_000;action() }
@@ -118,7 +131,7 @@ public class GhostNetEngine private constructor(
                 if(status.state in listOf(com.daemon.ghostnet.core.peers.DiscoveryState.IDLE,com.daemon.ghostnet.core.peers.DiscoveryState.ERROR)) { ble.start();discovery.start() }
             }
             ConnectionMode.LOCAL_WIFI -> lan.start()
-            ConnectionMode.HOTSPOT -> hotspot.start()
+            ConnectionMode.HOTSPOT -> Unit // Hosting and joining are owned by NetworkOrchestrator.
             ConnectionMode.BLUETOOTH_CLASSIC -> classic.start()
             ConnectionMode.WIFI_AWARE -> aware.start()
             ConnectionMode.WIFI_DIRECT -> wifi.discover()
@@ -128,7 +141,7 @@ public class GhostNetEngine private constructor(
     public suspend fun startNetwork(): com.daemon.ghostnet.core.peers.DiscoverySnapshot { controls.withLock {
         if(identity.ensureLoaded().state != IdentityState.READY) throw MeshFailure("NO_IDENTITY")
         if(!foreground && !backgroundActive) throw MeshFailure("APP_BACKGROUNDED")
-        restoreChoices();setChoices(mutableEnabled.value + setOf(ConnectionMode.BLE,ConnectionMode.LOCAL_WIFI))
+        restoreChoices();setChoices(mutableEnabled.value + AUTOMATIC_MODES)
         startAdapter(ConnectionMode.LOCAL_WIFI);startAdapter(ConnectionMode.BLE)
     };return discovery.state.value }
     private suspend fun stopAdapters() {
@@ -143,7 +156,7 @@ public class GhostNetEngine private constructor(
         if(mode == ConnectionMode.INTERNET) throw MeshFailure("INVALID_CONNECTION_MODE")
         restoreChoices()
         if(mode == ConnectionMode.AUTO) {
-            setChoices(mutableEnabled.value + setOf(ConnectionMode.BLE,ConnectionMode.LOCAL_WIFI))
+            setChoices(mutableEnabled.value + AUTOMATIC_MODES)
             startAdapter(ConnectionMode.LOCAL_WIFI);startAdapter(ConnectionMode.BLE)
         } else { setChoices(mutableEnabled.value + mode);startAdapter(mode) }
     } }
@@ -163,6 +176,8 @@ public class GhostNetEngine private constructor(
     } }
 
     public companion object {
+        /** Modes the app enables by itself. Wi-Fi Direct, Aware and Classic stay opt-in because they compete for the Wi-Fi radio or need a visible prompt. */
+        public val AUTOMATIC_MODES: Set<ConnectionMode> = setOf(ConnectionMode.BLE,ConnectionMode.LOCAL_WIFI,ConnectionMode.HOTSPOT)
         public fun create(context: Context): GhostNetEngine {
             val app = context.applicationContext
             val log = GhostLog(AndroidLogSink())
@@ -211,7 +226,9 @@ public class GhostNetEngine private constructor(
                     try { event() } catch (e: CancellationException) { throw e } catch (_: Exception) { mesh.reportFailure("ENGINE_ACTION_FAILED") }
                 }
             }
-            return GhostNetEngine(repository, log, scope, discovery, mesh, ble, wifi,lan,hotspot,classic,aware)
+            val radios = RadioGuard(app,SystemClock::elapsedRealtime)
+            val network = NetworkOrchestrator(hotspot,{ peer,payload -> mesh.inviteToNetwork(peer,payload) },SystemClock::elapsedRealtime)
+            return GhostNetEngine(repository, log, scope, discovery, mesh, ble, wifi,lan,hotspot,classic,aware,radios,network)
         }
     }
 }

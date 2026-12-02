@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
@@ -308,10 +307,7 @@ export function ChatScreen({
   const connectionLabel =
     (peer?.preference === 'AUTO' ? 'Auto · ' : '') + current;
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <View style={styles.screen}>
       <View style={styles.toolbar}>
         <Pressable
           accessibilityRole="button"
@@ -444,7 +440,10 @@ export function ChatScreen({
         data={messages}
         renderItem={renderMessage}
         keyExtractor={message => message.sender + ':' + message.id}
-        contentContainerStyle={styles.messages}
+        contentContainerStyle={[
+          styles.messages,
+          messages.length === 0 ? styles.emptyContainer : null,
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={20}
@@ -558,7 +557,7 @@ export function ChatScreen({
         visible={picker}
         onClose={() => setPicker(false)}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 const styles = StyleSheet.create({
@@ -676,6 +675,7 @@ const styles = StyleSheet.create({
   },
   acceptText: { color: colors.onAccent, fontSize: 13, fontWeight: '600' },
   messages: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
+  emptyContainer: { flexGrow: 1, justifyContent: 'center' },
   item: { width: '100%' },
   bubble: {
     maxWidth: '84%',

@@ -1,17 +1,10 @@
 import React, { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../components/Button';
 import { GhostMark } from '../components/GhostMark';
 import { Icon } from '../components/Icon';
+import { KeyboardInset } from '../components/KeyboardInset';
 import { Radar } from '../components/Radar';
 import { describeIdentityError } from '../native/identity';
 import { useIdentityStore } from '../state/identityStore';
@@ -25,10 +18,7 @@ export function OnboardingScreen(): React.JSX.Element {
   const create = useIdentityStore(s => s.create);
   return (
     <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView
-        style={styles.safe}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardInset>
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
@@ -104,7 +94,7 @@ export function OnboardingScreen(): React.JSX.Element {
             Experimental prototype · Both people accept before messaging.
           </Text>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardInset>
     </SafeAreaView>
   );
 }

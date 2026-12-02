@@ -1,9 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import {
-  DiscoveryControl,
-  discoveryCopy,
-} from '../components/DiscoveryControl';
+import { NetworkStatus, discoveryCopy } from '../components/NetworkStatus';
 import { Icon } from '../components/Icon';
 import { Radar } from '../components/Radar';
 import { PageHeading, SectionHeading, Tag } from '../components/ScreenUI';
@@ -58,7 +55,7 @@ export function NetworkScreen({
           </Text>
           <Text style={styles.statusDetail}>{copy.detail}</Text>
         </View>
-        <DiscoveryControl />
+        <NetworkStatus />
         <View style={styles.metrics}>
           <View style={styles.metric}>
             <Text style={styles.metricValue}>{count ?? '—'}</Text>
@@ -109,9 +106,7 @@ export function NetworkScreen({
         </View>
         <View style={styles.actionText}>
           <Text style={styles.actionTitle}>Find your people</Text>
-          <Text style={styles.actionDetail}>
-            See real GhostNet broadcasts around you
-          </Text>
+          <Text style={styles.actionDetail}>See who is nearby</Text>
         </View>
         <Icon name="arrow" />
       </Pressable>

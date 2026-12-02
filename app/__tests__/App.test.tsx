@@ -266,51 +266,62 @@ test('engine failure is shown as unavailable, not as working', async () => {
   expect(text(renderer)).toContain('Unavailable (INTERNAL_ERROR)');
 });
 
-test('discovery is never auto-started and an empty network stays empty', async () => {
+const IDLE_DISCOVERY = {
+  state: 'IDLE',
+  advertising: false,
+  canAdvertise: true,
+  remainingSeconds: 0,
+  peers: [],
+};
+
+test('the network starts by itself and no start or radio button exists', async () => {
   mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.startDiscovery.mockResolvedValue({
+    ...IDLE_DISCOVERY,
+    state: 'DISCOVERING',
+    advertising: true,
+    remainingSeconds: 60,
+  });
   const renderer = await render();
-  expect(mockNative.startDiscovery).not.toHaveBeenCalled();
-  expect(mockNative.requestDiscoveryPermissions).not.toHaveBeenCalled();
+  expect(mockNative.startDiscovery).toHaveBeenCalledTimes(1);
+  expect(mockNative.requestWifiPermissions).toHaveBeenCalledTimes(1);
+  expect(text(renderer)).toContain('Listening for ghosts');
+  for (const label of [
+    'Find nearby devices',
+    'Stop discovery',
+    'Open Bluetooth settings',
+    'Open Wi-Fi settings',
+  ]) {
+    expect(() => byLabel(renderer, label)).toThrow();
+  }
   await press(renderer, 'Nearby tab');
-  expect(text(renderer)).toContain('Your people are one scan away');
+  expect(text(renderer)).toContain('Quiet in the ghosthood');
   expect(text(renderer)).not.toContain('dBm');
 });
 
-test('starting discovery requests permission only after the user taps', async () => {
+test('missing Nearby access is requested without a button, then the network starts', async () => {
   mockNative.getIdentity.mockResolvedValue(READY);
-  const idle = {
-    state: 'IDLE',
-    advertising: false,
-    canAdvertise: true,
-    remainingSeconds: 0,
-    peers: [],
-  };
   mockNative.getDiscoveryStatus.mockResolvedValue({
-    ...idle,
+    ...IDLE_DISCOVERY,
     state: 'PERMISSION_REQUIRED',
   });
-  mockNative.requestDiscoveryPermissions.mockResolvedValue(idle);
+  mockNative.requestDiscoveryPermissions.mockResolvedValue(IDLE_DISCOVERY);
   mockNative.startDiscovery.mockResolvedValue({
-    ...idle,
+    ...IDLE_DISCOVERY,
     state: 'DISCOVERING',
     remainingSeconds: 60,
   });
   const renderer = await render();
-  await press(renderer, 'Find nearby devices');
   expect(mockNative.requestDiscoveryPermissions).toHaveBeenCalledTimes(1);
   expect(mockNative.startDiscovery).toHaveBeenCalledTimes(1);
   expect(text(renderer)).toContain('Listening for ghosts');
-  expect(text(renderer)).toContain('Stop discovery');
 });
 
-test('denied permission does not start discovery or create peers', async () => {
+test('blocked permission does not start discovery and only offers app settings', async () => {
   mockNative.getIdentity.mockResolvedValue(READY);
   const denied = {
+    ...IDLE_DISCOVERY,
     state: 'PERMISSION_DENIED',
-    advertising: false,
-    canAdvertise: true,
-    remainingSeconds: 0,
-    peers: [],
     errorCode: 'PERMISSION_BLOCKED',
   };
   mockNative.getDiscoveryStatus.mockResolvedValue({
@@ -320,10 +331,46 @@ test('denied permission does not start discovery or create peers', async () => {
   });
   mockNative.requestDiscoveryPermissions.mockResolvedValue(denied);
   const renderer = await render();
-  await press(renderer, 'Find nearby devices');
   expect(mockNative.startDiscovery).not.toHaveBeenCalled();
+  expect(mockNative.requestWifiPermissions).not.toHaveBeenCalled();
   expect(text(renderer)).toContain('Open app settings');
   expect(text(renderer)).not.toContain('dBm');
+});
+
+test('a radio that is off is reported as being re-enabled, not offered as a switch', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getDiscoveryStatus.mockResolvedValue({
+    ...IDLE_DISCOVERY,
+    state: 'DISABLED',
+  });
+  mockNative.startDiscovery.mockResolvedValue({
+    ...IDLE_DISCOVERY,
+    state: 'DISABLED',
+  });
+  mockNative.getConnectionsState.mockResolvedValue({
+    ...IDLE_CONNECTIONS,
+    role: 'SEARCHING',
+    bluetoothOn: false,
+    wifiOn: true,
+  });
+  const renderer = await render();
+  expect(mockNative.startDiscovery).toHaveBeenCalledTimes(1);
+  expect(text(renderer)).toContain('Bluetooth is off');
+  expect(text(renderer)).toContain('Off, asking Android to turn it on');
+  expect(text(renderer)).toContain('Looking for people');
+  expect(() => byLabel(renderer, 'Open Bluetooth settings')).toThrow();
+});
+
+test('the network role chosen by native code is shown read-only', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getConnectionsState.mockResolvedValue({
+    ...IDLE_CONNECTIONS,
+    role: 'HUB',
+    bluetoothOn: true,
+    wifiOn: true,
+  });
+  const renderer = await render();
+  expect(text(renderer)).toContain('Extending the network');
 });
 
 test('empty messages explain pairing without fake conversations', async () => {
@@ -520,24 +567,18 @@ test('identity load failure offers a retry', async () => {
   expect(text(renderer)).toContain('Create your identity');
 });
 
-test('Nearby enables a local mode without entering chat or exposing Internet', async () => {
+test('Nearby has no manual connection or radio switches and no Internet mode', async () => {
   mockNative.getIdentity.mockResolvedValue(READY);
-  mockNative.startConnection.mockResolvedValue({
-    ...IDLE_CONNECTIONS,
-    enabledModes: ['LOCAL_WIFI'],
-    adapters: IDLE_CONNECTIONS.adapters.map(adapter => ({
-      ...adapter,
-      enabled: adapter.mode === 'LOCAL_WIFI',
-      state: adapter.mode === 'LOCAL_WIFI' ? 'DISCOVERING' : 'IDLE',
-    })),
-  });
   const renderer = await render();
   await press(renderer, 'Nearby tab');
-  await press(renderer, 'Enable Local Wi-Fi');
-  expect(mockNative.startConnection).toHaveBeenCalledWith('LOCAL_WIFI');
-  expect(mockNative.requestDiscoveryPermissions).not.toHaveBeenCalled();
-  expect(mockNative.setConnectionMode).not.toHaveBeenCalled();
-  expect(text(renderer)).toContain('auto reconnect');
+  const manual = renderer.root.findAll(
+    node =>
+      node.props.accessibilityRole === 'switch' ||
+      /^(Enable|Start|Stop|Configure) /.test(
+        node.props.accessibilityLabel ?? '',
+      ),
+  );
+  expect(manual).toHaveLength(0);
+  expect(mockNative.startConnection).not.toHaveBeenCalled();
   expect(text(renderer)).not.toContain('Internet relay');
-  expect(() => byLabel(renderer, 'Enable Internet')).toThrow();
 });

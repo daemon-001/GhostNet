@@ -29,6 +29,10 @@ export function parseConnections(
   if (
     !raw ||
     !Array.isArray(raw.adapters) ||
+    (raw.role !== undefined &&
+      !['SEARCHING', 'ROOT', 'HUB', 'LEAF'].includes(raw.role)) ||
+    (raw.bluetoothOn !== undefined && typeof raw.bluetoothOn !== 'boolean') ||
+    (raw.wifiOn !== undefined && typeof raw.wifiOn !== 'boolean') ||
     raw.adapters.length !== 6 ||
     new Set(raw.adapters.map(adapter => adapter?.mode)).size !== 6 ||
     !Array.isArray(raw.enabledModes) ||
@@ -93,6 +97,11 @@ export async function startConnection(mode: ConnectionMode) {
     return parseConnections(await nativeModule().startConnection(mode));
   });
 }
+/** Asks for Nearby Wi-Fi access. Denial is reported by native state, so failures are ignored here. */
+export const requestWifiAccess = () =>
+  callNative(async () => {
+    await nativeModule().requestWifiPermissions();
+  });
 export const stopConnection = (mode: ConnectionMode) =>
   callNative(async () =>
     parseConnections(await nativeModule().stopConnection(mode)),

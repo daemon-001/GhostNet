@@ -9,6 +9,8 @@ import com.daemon.ghostnet.core.mesh.MeshSnapshot
 import com.daemon.ghostnet.core.mesh.MeshFailure
 import com.daemon.ghostnet.core.transport.WifiSnapshot
 import com.daemon.ghostnet.core.transport.AdapterSnapshot
+import com.daemon.ghostnet.core.transport.Radio
+import com.daemon.ghostnet.core.transport.RadioEnabler
 import com.daemon.ghostnet.core.BridgeSelfTest
 import com.daemon.ghostnet.core.GhostNetCore
 import com.daemon.ghostnet.core.identity.IdentityResult
@@ -45,6 +47,19 @@ class GhostNetModule(reactContext: ReactApplicationContext) : NativeGhostNetSpec
     private var wifiEvents: Job? = null
     private var connectionEvents: Job? = null
     private var classicStart: Promise? = null
+    /** Shows Android's own enable prompt. Apps cannot switch Wi-Fi or Bluetooth on silently on current Android. */
+    private val radioEnabler = RadioEnabler { radio ->
+        val activity = reactApplicationContext.currentActivity
+        val allowed = radio != Radio.BLUETOOTH || reactApplicationContext.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        if (activity == null || !engine.foreground || !allowed) return@RadioEnabler false
+        reactApplicationContext.runOnUiQueueThread {
+            val intent = if (radio == Radio.BLUETOOTH) Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE) else Intent(android.provider.Settings.Panel.ACTION_WIFI)
+            try { activity.startActivity(intent) }
+            catch (_: android.content.ActivityNotFoundException) { engine.log.warn("radios.prompt_unavailable") }
+            catch (_: SecurityException) { engine.log.warn("radios.prompt_denied") }
+        }
+        true
+    }
 
     override fun initialize() {
         super.initialize()
@@ -53,10 +68,11 @@ class GhostNetModule(reactContext: ReactApplicationContext) : NativeGhostNetSpec
         }
         reactApplicationContext.addLifecycleEventListener(this)
         reactApplicationContext.addActivityEventListener(this)
+        engine.radios.enabler = radioEnabler
         meshEvents = engine.scope.launch { engine.mesh.state.collect { emitOnMeshStateChanged(it.meshMap()) } }
         wifiEvents = engine.scope.launch { engine.wifi.state.collect { emitOnWifiStateChanged(it.wifiMap()) } }
         connectionEvents = engine.scope.launch {
-            merge(engine.lan.state.map { Unit },engine.hotspot.state.map { Unit },engine.classic.state.map { Unit },engine.aware.state.map { Unit },engine.enabledModes.map { Unit },engine.discovery.state.map { Unit },engine.wifi.state.map { Unit })
+            merge(engine.lan.state.map { Unit },engine.hotspot.state.map { Unit },engine.network.role.map { Unit },engine.radios.status.map { Unit },engine.classic.state.map { Unit },engine.aware.state.map { Unit },engine.enabledModes.map { Unit },engine.discovery.state.map { Unit },engine.wifi.state.map { Unit })
                 .collect {
                     try { emitOnConnectionsStateChanged(connectionsMap()) }
                     catch(e: CancellationException) { throw e }
@@ -77,6 +93,7 @@ class GhostNetModule(reactContext: ReactApplicationContext) : NativeGhostNetSpec
         wifiEvents?.cancel(); wifiEvents = null
         connectionEvents?.cancel();connectionEvents = null
         classicStart?.reject("ACTIVITY_UNAVAILABLE","Connection request interrupted");classicStart = null
+        engine.radios.enabler = null
         reactApplicationContext.removeActivityEventListener(this)
         permissionPromise?.reject("ACTIVITY_UNAVAILABLE", "Permission request interrupted")
         permissionPromise = null
@@ -411,11 +428,12 @@ class GhostNetModule(reactContext: ReactApplicationContext) : NativeGhostNetSpec
             engine.lan.refresh(),engine.hotspot.refresh(),engine.classic.refresh(),engine.aware.refresh(),
         )
         return Arguments.createMap().apply {
+            putString("role",engine.network.role.value.name);putBoolean("bluetoothOn",engine.radios.status.value.bluetoothOn);putBoolean("wifiOn",engine.radios.status.value.wifiOn)
             putArray("enabledModes",Arguments.createArray().apply { engine.enabledModes.value.forEach { pushString(it.name) } })
             putArray("hotspotOffers",Arguments.createArray().apply { engine.hotspot.offeredPeers().forEach { pushString(it) } })
             putArray("adapters",Arguments.createArray().apply { adapters.forEach { adapter -> pushMap(Arguments.createMap().apply {
                 putString("mode",adapter.mode);putBoolean("enabled",engine.enabledModes.value.any { it.name == adapter.mode });putString("state",adapter.state);putString("errorCode",adapter.errorCode);putString("detail",adapter.detail)
-                putString("inviteCode",adapter.inviteCode);putString("networkName",adapter.networkName);putString("networkPassword",adapter.networkPassword)
+                putString("inviteCode",adapter.inviteCode);putString("networkName",adapter.networkName);putString("networkPassword","") // The hotspot password never crosses the bridge.
                 putArray("candidates",Arguments.createArray().apply { adapter.candidates.forEach { pushString(it) } })
             }) } })
         }

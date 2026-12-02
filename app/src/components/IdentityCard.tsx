@@ -25,7 +25,7 @@ export function IdentityCard({
 
   return (
     <Card title="Your identity">
-      <BodyText>Display name: {snapshot.displayName ?? 'unknown'}</BodyText>
+      <Text style={styles.label}>DISPLAY NAME</Text>
       <TextInput
         accessibilityLabel="Edit display name"
         value={name}

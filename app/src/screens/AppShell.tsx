@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GhostMark } from '../components/GhostMark';
+import { KeyboardInset, useKeyboardHeight } from '../components/KeyboardInset';
 import { FadeIn, PressableScale, useReducedMotion } from '../components/Motion';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/Icon';
@@ -41,6 +42,7 @@ const tabs: { id: Tab; label: string; icon: IconName }[] = [
 ];
 
 export function AppShell({ identity }: { identity: IdentitySnapshot }) {
+  const keyboardOpen = useKeyboardHeight() > 0;
   const [tab, setTabState] = useState<Tab>('network');
   const [detail, setDetail] = useState<
     | { kind: 'chat' | 'pair'; peerId: string; returnToChat?: boolean }
@@ -60,16 +62,22 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
   useEffect(() => () => clearDrafts(), [clearDrafts]);
   const start = useDiscoveryStore(s => s.start);
   const refresh = useDiscoveryStore(s => s.refresh);
+  const autoStart = useDiscoveryStore(s => s.autoStart);
   useEffect(() => start(), [start]);
+  // The network starts by itself: native code owns radios, roles and hotspots.
+  useEffect(() => {
+    autoStart();
+  }, [autoStart]);
   useEffect(() => {
     const listener = AppState.addEventListener('change', state => {
       if (state === 'active') {
         refresh();
         connectionsRefresh();
+        autoStart();
       }
     });
     return () => listener.remove();
-  }, [refresh, connectionsRefresh]);
+  }, [refresh, connectionsRefresh, autoStart]);
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       if (detail) {
@@ -88,170 +96,172 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
   }, [tab, detail, setTab]);
   return (
     <SafeAreaView style={styles.safe}>
-      {detail?.kind !== 'chat' ? (
-        <View style={styles.header}>
-          <View style={styles.brand}>
-            <View style={styles.brandMark}>
-              <GhostMark size={30} dim />
+      <KeyboardInset>
+        {detail?.kind !== 'chat' ? (
+          <View style={styles.header}>
+            <View style={styles.brand}>
+              <View style={styles.brandMark}>
+                <GhostMark size={30} dim />
+              </View>
+              <Text maxFontSizeMultiplier={1.4} style={styles.wordmark}>
+                ghostnet<Text style={styles.brandDot}>.</Text>
+              </Text>
             </View>
-            <Text maxFontSizeMultiplier={1.4} style={styles.wordmark}>
-              ghostnet<Text style={styles.brandDot}>.</Text>
-            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open your identity"
+              onPress={() => setTab('identity')}
+              style={({ pressed }) => [
+                styles.avatar,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              <Text style={styles.initial}>
+                {Array.from(identity.displayName ?? 'G')[0].toUpperCase()}
+              </Text>
+            </Pressable>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open your identity"
-            onPress={() => setTab('identity')}
-            style={({ pressed }) => [
-              styles.avatar,
-              pressed ? styles.pressed : null,
-            ]}
-          >
-            <Text style={styles.initial}>
-              {Array.from(identity.displayName ?? 'G')[0].toUpperCase()}
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
-      {detail?.kind === 'chat' ? (
-        <FadeIn style={styles.fill} distance={16}>
-          <ChatScreen
-            key={detail.peerId}
-            peerId={detail.peerId}
-            onBack={() => setDetail(null)}
-            onPair={() =>
-              setDetail({
-                kind: 'pair',
-                peerId: detail.peerId,
-                returnToChat: true,
-              })
-            }
-          />
-        </FadeIn>
-      ) : tab === 'diagnostics' ? (
-        <FadeIn key="diagnostics" style={styles.fill}>
-          <FoundationScreen />
-        </FadeIn>
-      ) : (
-        <ScrollView
-          key={detail ? detail.kind : tab}
-          style={styles.scroll}
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <FadeIn style={styles.stack}>
-            {detail?.kind === 'pair' ? (
-              <PairingScreen
-                peerId={detail.peerId}
-                onBack={() =>
-                  setDetail(
-                    detail.returnToChat
-                      ? { kind: 'chat', peerId: detail.peerId }
-                      : null,
-                  )
-                }
-                onChat={() => {
-                  setTabState('messages');
-                  setDetail({ kind: 'chat', peerId: detail.peerId });
-                }}
-              />
-            ) : detail?.kind === 'emergency' ? (
-              <EmergencyScreen onBack={() => setDetail(null)} />
-            ) : (
-              <>
-                {tab === 'network' ? (
-                  <NetworkScreen
-                    onNearby={() => setTab('nearby')}
-                    onIdentity={() => setTab('identity')}
-                    onEmergency={() => setDetail({ kind: 'emergency' })}
-                  />
-                ) : null}
-                {tab === 'nearby' ? (
-                  <NearbyScreen
-                    onPair={peerId => setDetail({ kind: 'pair', peerId })}
-                    onChat={peerId => {
-                      setTabState('messages');
-                      setDetail({ kind: 'chat', peerId });
-                    }}
-                  />
-                ) : null}
-                {tab === 'messages' ? (
-                  <MessagesScreen
-                    onNearby={() => setTab('nearby')}
-                    onChat={peerId => setDetail({ kind: 'chat', peerId })}
-                  />
-                ) : null}
-                {tab === 'identity' ? (
-                  <>
-                    <PageHeading
-                      eyebrow="ONE PHONE. ONE GHOST."
-                      title="Uniquely you."
-                      detail="Your local identity, with no sign-up and no server in the middle."
-                    />
-                    <IdentityCard snapshot={identity} />
-                    <NetworkControls />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Open diagnostics"
-                      onPress={() => setTab('diagnostics')}
-                      style={({ pressed }) => [
-                        styles.diagnostics,
-                        pressed ? styles.pressed : null,
-                      ]}
-                    >
-                      <Icon name="diagnostics" color={colors.accentText} />
-                      <View style={styles.diagnosticsText}>
-                        <Text style={styles.diagnosticsTitle}>
-                          Under the hood
-                        </Text>
-                        <Text style={styles.diagnosticsDetail}>
-                          Native engine & connection checks
-                        </Text>
-                      </View>
-                      <Icon name="arrow" />
-                    </Pressable>
-                    <Text style={styles.prototype}>
-                      GhostNet · Experimental Android prototype
-                    </Text>
-                  </>
-                ) : null}
-              </>
-            )}
+        ) : null}
+        {detail?.kind === 'chat' ? (
+          <FadeIn style={styles.fill} distance={16}>
+            <ChatScreen
+              key={detail.peerId}
+              peerId={detail.peerId}
+              onBack={() => setDetail(null)}
+              onPair={() =>
+                setDetail({
+                  kind: 'pair',
+                  peerId: detail.peerId,
+                  returnToChat: true,
+                })
+              }
+            />
           </FadeIn>
-        </ScrollView>
-      )}
-      {detail?.kind !== 'chat' ? (
-        <View accessibilityRole="tablist" style={styles.tabBar}>
-          {tabs.map(item => {
-            const selected =
-              tab === item.id ||
-              (tab === 'diagnostics' && item.id === 'identity');
-            return (
-              <PressableScale
-                key={item.id}
-                containerStyle={styles.tabWrap}
-                scaleTo={0.92}
-                accessibilityRole="tab"
-                accessibilityLabel={`${item.label} tab`}
-                accessibilityState={{ selected }}
-                onPress={() => setTab(item.id)}
-                style={styles.tab}
-              >
-                <TabIcon name={item.icon} selected={selected} />
-                <Text
-                  style={[
-                    styles.tabText,
-                    selected ? styles.selectedText : null,
-                  ]}
+        ) : tab === 'diagnostics' ? (
+          <FadeIn key="diagnostics" style={styles.fill}>
+            <FoundationScreen />
+          </FadeIn>
+        ) : (
+          <ScrollView
+            key={detail ? detail.kind : tab}
+            style={styles.scroll}
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <FadeIn style={styles.stack}>
+              {detail?.kind === 'pair' ? (
+                <PairingScreen
+                  peerId={detail.peerId}
+                  onBack={() =>
+                    setDetail(
+                      detail.returnToChat
+                        ? { kind: 'chat', peerId: detail.peerId }
+                        : null,
+                    )
+                  }
+                  onChat={() => {
+                    setTabState('messages');
+                    setDetail({ kind: 'chat', peerId: detail.peerId });
+                  }}
+                />
+              ) : detail?.kind === 'emergency' ? (
+                <EmergencyScreen onBack={() => setDetail(null)} />
+              ) : (
+                <>
+                  {tab === 'network' ? (
+                    <NetworkScreen
+                      onNearby={() => setTab('nearby')}
+                      onIdentity={() => setTab('identity')}
+                      onEmergency={() => setDetail({ kind: 'emergency' })}
+                    />
+                  ) : null}
+                  {tab === 'nearby' ? (
+                    <NearbyScreen
+                      onPair={peerId => setDetail({ kind: 'pair', peerId })}
+                      onChat={peerId => {
+                        setTabState('messages');
+                        setDetail({ kind: 'chat', peerId });
+                      }}
+                    />
+                  ) : null}
+                  {tab === 'messages' ? (
+                    <MessagesScreen
+                      onNearby={() => setTab('nearby')}
+                      onChat={peerId => setDetail({ kind: 'chat', peerId })}
+                    />
+                  ) : null}
+                  {tab === 'identity' ? (
+                    <>
+                      <PageHeading
+                        eyebrow="ONE PHONE. ONE GHOST."
+                        title="Uniquely you."
+                        detail="Your local identity, with no sign-up and no server in the middle."
+                      />
+                      <IdentityCard snapshot={identity} />
+                      <NetworkControls />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Open diagnostics"
+                        onPress={() => setTab('diagnostics')}
+                        style={({ pressed }) => [
+                          styles.diagnostics,
+                          pressed ? styles.pressed : null,
+                        ]}
+                      >
+                        <Icon name="diagnostics" color={colors.accentText} />
+                        <View style={styles.diagnosticsText}>
+                          <Text style={styles.diagnosticsTitle}>
+                            Under the hood
+                          </Text>
+                          <Text style={styles.diagnosticsDetail}>
+                            Native engine & connection checks
+                          </Text>
+                        </View>
+                        <Icon name="arrow" />
+                      </Pressable>
+                      <Text style={styles.prototype}>
+                        GhostNet · Experimental Android prototype
+                      </Text>
+                    </>
+                  ) : null}
+                </>
+              )}
+            </FadeIn>
+          </ScrollView>
+        )}
+        {detail?.kind !== 'chat' && !keyboardOpen ? (
+          <View accessibilityRole="tablist" style={styles.tabBar}>
+            {tabs.map(item => {
+              const selected =
+                tab === item.id ||
+                (tab === 'diagnostics' && item.id === 'identity');
+              return (
+                <PressableScale
+                  key={item.id}
+                  containerStyle={styles.tabWrap}
+                  scaleTo={0.92}
+                  accessibilityRole="tab"
+                  accessibilityLabel={`${item.label} tab`}
+                  accessibilityState={{ selected }}
+                  onPress={() => setTab(item.id)}
+                  style={styles.tab}
                 >
-                  {item.label}
-                </Text>
-              </PressableScale>
-            );
-          })}
-        </View>
-      ) : null}
+                  <TabIcon name={item.icon} selected={selected} />
+                  <Text
+                    style={[
+                      styles.tabText,
+                      selected ? styles.selectedText : null,
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+        ) : null}
+      </KeyboardInset>
     </SafeAreaView>
   );
 }

@@ -271,8 +271,8 @@ const styles = StyleSheet.create({
   preview: { color: colors.textMuted, fontSize: 14, lineHeight: 21 },
   meta: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
   empty: {
-    alignItems: 'stretch',
-    gap: 22,
+    alignItems: 'center',
+    gap: 18,
     backgroundColor: colors.surface,
     padding: 26,
     borderRadius: 24,
@@ -280,6 +280,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   emptyTitle: { color: colors.text, fontSize: 22, fontWeight: '600' },
-  emptyText: { color: colors.textMuted, fontSize: 15, lineHeight: 25 },
+  emptyText: {
+    color: colors.textMuted,
+    fontSize: 15,
+    lineHeight: 25,
+    textAlign: 'center',
+  },
   pressed: { opacity: 0.65 },
 });
