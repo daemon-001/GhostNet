@@ -21,6 +21,7 @@ import {
 import { ConnectionPicker } from '../components/ConnectionPicker';
 import { GhostMark } from '../components/GhostMark';
 import { Icon } from '../components/Icon';
+import { FadeIn } from '../components/Motion';
 import { Button } from '../components/Button';
 import { messageStatus } from '../components/MeshUI';
 import { modeLabel } from '../native/connectionModes';
@@ -82,13 +83,14 @@ const MessageBubble = memo(
     onRetry,
     busy,
   }: BubbleProps) {
+    const fresh = useRef(Date.now() - message.createdAt < 4000).current;
     const failed =
       message.outgoing && ['FAILED', 'EXPIRED'].includes(message.state);
     const timestamp = new Date(message.createdAt).toLocaleTimeString(
       undefined,
       { hour: 'numeric', minute: '2-digit' },
     );
-    return (
+    const content = (
       <View style={styles.item}>
         {day ? (
           <View style={styles.dateRow}>
@@ -160,6 +162,7 @@ const MessageBubble = memo(
         </View>
       </View>
     );
+    return fresh ? <FadeIn distance={8}>{content}</FadeIn> : content;
   },
   (before, after) =>
     before.message.id === after.message.id &&

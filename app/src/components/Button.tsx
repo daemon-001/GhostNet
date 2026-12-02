@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
+import { PressableScale } from './Motion';
 import { colors } from '../theme/colors';
 
 type ButtonProps = {
@@ -18,7 +19,7 @@ export function Button({
   variant = 'primary',
 }: ButtonProps): React.JSX.Element {
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
@@ -39,7 +40,7 @@ export function Button({
       >
         {label}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 

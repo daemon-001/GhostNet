@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { FadeIn, PressableScale, stagger } from '../components/Motion';
+import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../components/Button';
 import {
   DiscoveryControl,
@@ -77,115 +78,122 @@ export function NearbyScreen({
       </View>
       <NearbyConnections />
       {rows.length ? (
-        rows.map(row => (
-          <View key={row.key} style={s.panel}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Inspect ${row.name}`}
-              accessibilityState={{ expanded: selected === row.key }}
-              onPress={() => setSelected(selected === row.key ? null : row.key)}
-              style={({ pressed }) => [
-                styles.peerRow,
-                pressed ? styles.pressed : null,
-              ]}
-            >
-              <View style={styles.avatar}>
-                <GhostMark size={36} dim />
-              </View>
-              <View style={styles.nameColumn}>
-                <Text style={s.title}>{row.name}</Text>
-                <Text style={s.body}>
-                  {row.peer?.connected
-                    ? row.peer.trust === 'TRUSTED'
-                      ? 'Connected · saved contact'
-                      : row.peer.confirmedRemote && !row.peer.confirmedLocal
-                      ? 'Connection request received'
-                      : row.peer.confirmedLocal
-                      ? 'Waiting for their acceptance'
-                      : 'Ready to connect'
-                    : row.name === 'Nearby phone'
-                    ? 'Learning their name…'
-                    : row.seen
-                    ? 'Discovered · not connected'
-                    : 'Known · no recent sighting'}
-                </Text>
-              </View>
-              {row.rssi !== undefined ? (
-                <Text style={styles.signal}>{row.rssi} dBm</Text>
-              ) : null}
-            </Pressable>
-            {row.peer ? (
-              <View style={styles.paths}>
-                {row.peer.connections
-                  .filter(path => path.online || path.possible)
-                  .map(path => (
-                    <View
-                      key={path.mode}
-                      style={[
-                        styles.path,
-                        path.online ? styles.livePath : null,
-                      ]}
-                    >
-                      <Text style={styles.pathText}>
-                        {path.label} · {path.online ? 'Live' : 'Searching'}
-                      </Text>
-                    </View>
-                  ))}
-                {row.peer.connected &&
-                !row.peer.connections.some(
-                  path => path.possible || path.online,
-                ) ? (
-                  <Text style={s.body}>Learning shared connections…</Text>
-                ) : null}
-              </View>
-            ) : null}
-            {row.peer?.connected ? (
-              <Button
-                label={
-                  row.peer.trust === 'TRUSTED'
-                    ? `Message ${row.name}`
-                    : row.peer.confirmedRemote && !row.peer.confirmedLocal
-                    ? `Accept ${row.name}`
-                    : `Connect with ${row.name}`
+        rows.map((row, index) => (
+          <FadeIn key={row.key} delay={stagger(index)}>
+            <View style={s.panel}>
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel={`Inspect ${row.name}`}
+                accessibilityState={{ expanded: selected === row.key }}
+                onPress={() =>
+                  setSelected(selected === row.key ? null : row.key)
                 }
-                disabled={busy}
-                onPress={async () => {
-                  if (row.peer) {
-                    if (row.peer.trust === 'TRUSTED') onChat(row.peer.id);
-                    else if (
-                      await act(() => connectContact(row.peer!.id, true))
-                    )
-                      onPair(row.peer.id);
-                  }
-                }}
-                variant={row.peer.trust === 'TRUSTED' ? 'primary' : 'secondary'}
-              />
-            ) : row.name === 'Nearby phone' ? (
-              <Text style={s.body}>
-                Keep the latest GhostNet open on both phones to exchange names.
-              </Text>
-            ) : null}
-            {selected === row.key ? (
-              <>
-                <Text style={s.body}>
-                  A name is chosen by the other person. Accept people you
-                  recognize. You can compare identity details for extra
-                  assurance.
-                </Text>
-                {row.peer ? (
-                  <Text selectable style={styles.fingerprint}>
-                    {row.peer.fingerprint}
+                style={({ pressed }) => [
+                  styles.peerRow,
+                  pressed ? styles.pressed : null,
+                ]}
+              >
+                <View style={styles.avatar}>
+                  <GhostMark size={36} dim />
+                </View>
+                <View style={styles.nameColumn}>
+                  <Text style={s.title}>{row.name}</Text>
+                  <Text style={s.body}>
+                    {row.peer?.connected
+                      ? row.peer.trust === 'TRUSTED'
+                        ? 'Connected · saved contact'
+                        : row.peer.confirmedRemote && !row.peer.confirmedLocal
+                        ? 'Connection request received'
+                        : row.peer.confirmedLocal
+                        ? 'Waiting for their acceptance'
+                        : 'Ready to connect'
+                      : row.name === 'Nearby phone'
+                      ? 'Learning their name…'
+                      : row.seen
+                      ? 'Discovered · not connected'
+                      : 'Known · no recent sighting'}
                   </Text>
+                </View>
+                {row.rssi !== undefined ? (
+                  <Text style={styles.signal}>{row.rssi} dBm</Text>
                 ) : null}
+              </PressableScale>
+              {row.peer ? (
+                <View style={styles.paths}>
+                  {row.peer.connections
+                    .filter(path => path.online || path.possible)
+                    .map(path => (
+                      <View
+                        key={path.mode}
+                        style={[
+                          styles.path,
+                          path.online ? styles.livePath : null,
+                        ]}
+                      >
+                        <Text style={styles.pathText}>
+                          {path.label} · {path.online ? 'Live' : 'Searching'}
+                        </Text>
+                      </View>
+                    ))}
+                  {row.peer.connected &&
+                  !row.peer.connections.some(
+                    path => path.possible || path.online,
+                  ) ? (
+                    <Text style={s.body}>Learning shared connections…</Text>
+                  ) : null}
+                </View>
+              ) : null}
+              {row.peer?.connected ? (
+                <Button
+                  label={
+                    row.peer.trust === 'TRUSTED'
+                      ? `Message ${row.name}`
+                      : row.peer.confirmedRemote && !row.peer.confirmedLocal
+                      ? `Accept ${row.name}`
+                      : `Connect with ${row.name}`
+                  }
+                  disabled={busy}
+                  onPress={async () => {
+                    if (row.peer) {
+                      if (row.peer.trust === 'TRUSTED') onChat(row.peer.id);
+                      else if (
+                        await act(() => connectContact(row.peer!.id, true))
+                      )
+                        onPair(row.peer.id);
+                    }
+                  }}
+                  variant={
+                    row.peer.trust === 'TRUSTED' ? 'primary' : 'secondary'
+                  }
+                />
+              ) : row.name === 'Nearby phone' ? (
                 <Text style={s.body}>
-                  Signal strength is a radio reading, not a distance.
+                  Keep the latest GhostNet open on both phones to exchange
+                  names.
                 </Text>
-                {row.peer ? (
-                  <ConnectionHub peerId={row.peer.id} expanded />
-                ) : null}
-              </>
-            ) : null}
-          </View>
+              ) : null}
+              {selected === row.key ? (
+                <>
+                  <Text style={s.body}>
+                    A name is chosen by the other person. Accept people you
+                    recognize. You can compare identity details for extra
+                    assurance.
+                  </Text>
+                  {row.peer ? (
+                    <Text selectable style={styles.fingerprint}>
+                      {row.peer.fingerprint}
+                    </Text>
+                  ) : null}
+                  <Text style={s.body}>
+                    Signal strength is a radio reading, not a distance.
+                  </Text>
+                  {row.peer ? (
+                    <ConnectionHub peerId={row.peer.id} expanded />
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+          </FadeIn>
         ))
       ) : (
         <View style={[s.panel, styles.empty]}>

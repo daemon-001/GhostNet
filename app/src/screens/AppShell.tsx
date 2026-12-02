@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   AppState,
   BackHandler,
   Pressable,
@@ -10,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GhostMark } from '../components/GhostMark';
+import { FadeIn, PressableScale, useReducedMotion } from '../components/Motion';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/Icon';
 import { IdentityCard } from '../components/IdentityCard';
@@ -17,7 +19,7 @@ import { PageHeading } from '../components/ScreenUI';
 import type { IdentitySnapshot } from '../native/identity';
 import { useDiscoveryStore } from '../state/discoveryStore';
 import { colors } from '../theme/colors';
-import { layout } from '../theme/tokens';
+import { layout, motion } from '../theme/tokens';
 import { FoundationScreen } from './FoundationScreen';
 import { NetworkScreen } from './NetworkScreen';
 import { NearbyScreen } from './NearbyScreen';
@@ -112,20 +114,24 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
         </View>
       ) : null}
       {detail?.kind === 'chat' ? (
-        <ChatScreen
-          key={detail.peerId}
-          peerId={detail.peerId}
-          onBack={() => setDetail(null)}
-          onPair={() =>
-            setDetail({
-              kind: 'pair',
-              peerId: detail.peerId,
-              returnToChat: true,
-            })
-          }
-        />
+        <FadeIn style={styles.fill} distance={16}>
+          <ChatScreen
+            key={detail.peerId}
+            peerId={detail.peerId}
+            onBack={() => setDetail(null)}
+            onPair={() =>
+              setDetail({
+                kind: 'pair',
+                peerId: detail.peerId,
+                returnToChat: true,
+              })
+            }
+          />
+        </FadeIn>
       ) : tab === 'diagnostics' ? (
-        <FoundationScreen />
+        <FadeIn key="diagnostics" style={styles.fill}>
+          <FoundationScreen />
+        </FadeIn>
       ) : (
         <ScrollView
           key={detail ? detail.kind : tab}
@@ -134,83 +140,85 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {detail?.kind === 'pair' ? (
-            <PairingScreen
-              peerId={detail.peerId}
-              onBack={() =>
-                setDetail(
-                  detail.returnToChat
-                    ? { kind: 'chat', peerId: detail.peerId }
-                    : null,
-                )
-              }
-              onChat={() => {
-                setTabState('messages');
-                setDetail({ kind: 'chat', peerId: detail.peerId });
-              }}
-            />
-          ) : detail?.kind === 'emergency' ? (
-            <EmergencyScreen onBack={() => setDetail(null)} />
-          ) : (
-            <>
-              {tab === 'network' ? (
-                <NetworkScreen
-                  onNearby={() => setTab('nearby')}
-                  onIdentity={() => setTab('identity')}
-                  onEmergency={() => setDetail({ kind: 'emergency' })}
-                />
-              ) : null}
-              {tab === 'nearby' ? (
-                <NearbyScreen
-                  onPair={peerId => setDetail({ kind: 'pair', peerId })}
-                  onChat={peerId => {
-                    setTabState('messages');
-                    setDetail({ kind: 'chat', peerId });
-                  }}
-                />
-              ) : null}
-              {tab === 'messages' ? (
-                <MessagesScreen
-                  onNearby={() => setTab('nearby')}
-                  onChat={peerId => setDetail({ kind: 'chat', peerId })}
-                />
-              ) : null}
-              {tab === 'identity' ? (
-                <>
-                  <PageHeading
-                    eyebrow="ONE PHONE. ONE GHOST."
-                    title="Uniquely you."
-                    detail="Your local identity, with no sign-up and no server in the middle."
+          <FadeIn style={styles.stack}>
+            {detail?.kind === 'pair' ? (
+              <PairingScreen
+                peerId={detail.peerId}
+                onBack={() =>
+                  setDetail(
+                    detail.returnToChat
+                      ? { kind: 'chat', peerId: detail.peerId }
+                      : null,
+                  )
+                }
+                onChat={() => {
+                  setTabState('messages');
+                  setDetail({ kind: 'chat', peerId: detail.peerId });
+                }}
+              />
+            ) : detail?.kind === 'emergency' ? (
+              <EmergencyScreen onBack={() => setDetail(null)} />
+            ) : (
+              <>
+                {tab === 'network' ? (
+                  <NetworkScreen
+                    onNearby={() => setTab('nearby')}
+                    onIdentity={() => setTab('identity')}
+                    onEmergency={() => setDetail({ kind: 'emergency' })}
                   />
-                  <IdentityCard snapshot={identity} />
-                  <NetworkControls />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Open diagnostics"
-                    onPress={() => setTab('diagnostics')}
-                    style={({ pressed }) => [
-                      styles.diagnostics,
-                      pressed ? styles.pressed : null,
-                    ]}
-                  >
-                    <Icon name="diagnostics" color={colors.accentText} />
-                    <View style={styles.diagnosticsText}>
-                      <Text style={styles.diagnosticsTitle}>
-                        Under the hood
-                      </Text>
-                      <Text style={styles.diagnosticsDetail}>
-                        Native engine & connection checks
-                      </Text>
-                    </View>
-                    <Icon name="arrow" />
-                  </Pressable>
-                  <Text style={styles.prototype}>
-                    GhostNet · Experimental Android prototype
-                  </Text>
-                </>
-              ) : null}
-            </>
-          )}
+                ) : null}
+                {tab === 'nearby' ? (
+                  <NearbyScreen
+                    onPair={peerId => setDetail({ kind: 'pair', peerId })}
+                    onChat={peerId => {
+                      setTabState('messages');
+                      setDetail({ kind: 'chat', peerId });
+                    }}
+                  />
+                ) : null}
+                {tab === 'messages' ? (
+                  <MessagesScreen
+                    onNearby={() => setTab('nearby')}
+                    onChat={peerId => setDetail({ kind: 'chat', peerId })}
+                  />
+                ) : null}
+                {tab === 'identity' ? (
+                  <>
+                    <PageHeading
+                      eyebrow="ONE PHONE. ONE GHOST."
+                      title="Uniquely you."
+                      detail="Your local identity, with no sign-up and no server in the middle."
+                    />
+                    <IdentityCard snapshot={identity} />
+                    <NetworkControls />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Open diagnostics"
+                      onPress={() => setTab('diagnostics')}
+                      style={({ pressed }) => [
+                        styles.diagnostics,
+                        pressed ? styles.pressed : null,
+                      ]}
+                    >
+                      <Icon name="diagnostics" color={colors.accentText} />
+                      <View style={styles.diagnosticsText}>
+                        <Text style={styles.diagnosticsTitle}>
+                          Under the hood
+                        </Text>
+                        <Text style={styles.diagnosticsDetail}>
+                          Native engine & connection checks
+                        </Text>
+                      </View>
+                      <Icon name="arrow" />
+                    </Pressable>
+                    <Text style={styles.prototype}>
+                      GhostNet · Experimental Android prototype
+                    </Text>
+                  </>
+                ) : null}
+              </>
+            )}
+          </FadeIn>
         </ScrollView>
       )}
       {detail?.kind !== 'chat' ? (
@@ -220,28 +228,17 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
               tab === item.id ||
               (tab === 'diagnostics' && item.id === 'identity');
             return (
-              <Pressable
+              <PressableScale
                 key={item.id}
+                containerStyle={styles.tabWrap}
+                scaleTo={0.92}
                 accessibilityRole="tab"
                 accessibilityLabel={`${item.label} tab`}
                 accessibilityState={{ selected }}
                 onPress={() => setTab(item.id)}
-                style={({ pressed }) => [
-                  styles.tab,
-                  pressed ? styles.pressed : null,
-                ]}
+                style={styles.tab}
               >
-                <View
-                  style={[
-                    styles.tabIcon,
-                    selected ? styles.selectedIcon : null,
-                  ]}
-                >
-                  <Icon
-                    name={item.icon}
-                    color={selected ? colors.accentText : colors.textMuted}
-                  />
-                </View>
+                <TabIcon name={item.icon} selected={selected} />
                 <Text
                   style={[
                     styles.tabText,
@@ -250,7 +247,7 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
                 >
                   {item.label}
                 </Text>
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>
@@ -258,7 +255,52 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
     </SafeAreaView>
   );
 }
+function TabIcon({ name, selected }: { name: IconName; selected: boolean }) {
+  const reduced = useReducedMotion();
+  const progress = useRef(new Animated.Value(selected ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduced) {
+      progress.setValue(selected ? 1 : 0);
+      return;
+    }
+    const animation = Animated.timing(progress, {
+      toValue: selected ? 1 : 0,
+      duration: motion.tab,
+      useNativeDriver: true,
+      isInteraction: false,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [selected, reduced, progress]);
+  return (
+    <View style={styles.tabIcon}>
+      <Animated.View
+        style={[
+          styles.selectedIcon,
+          {
+            opacity: progress,
+            transform: [
+              {
+                scaleX: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.4, 1],
+                }),
+              },
+            ],
+          },
+        ]}
+      />
+      <Icon
+        name={name}
+        color={selected ? colors.accentText : colors.textMuted}
+      />
+    </View>
+  );
+}
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  stack: { gap: 24 },
+  tabWrap: { flex: 1 },
   safe: { flex: 1, backgroundColor: colors.background },
   header: {
     paddingHorizontal: layout.gutter,
@@ -320,7 +362,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   tab: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
@@ -334,7 +375,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 12,
   },
-  selectedIcon: { backgroundColor: colors.accentSoft },
+  selectedIcon: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    borderRadius: 12,
+    backgroundColor: colors.accentSoft,
+  },
   tabText: { color: colors.textMuted, fontSize: 10, fontWeight: '500' },
   selectedText: { color: colors.accentText },
   pressed: { opacity: 0.65 },

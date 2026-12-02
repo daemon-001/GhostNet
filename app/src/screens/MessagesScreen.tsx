@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { FadeIn, PressableScale, stagger } from '../components/Motion';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../components/Button';
 import { GhostMark } from '../components/GhostMark';
@@ -110,61 +111,62 @@ export function MessagesScreen({
       ) : null}
       {conversations.length ? (
         <View style={styles.list}>
-          {conversations.map(peer => {
+          {conversations.map((peer, index) => {
             const last = latest.get(peer.id);
             const online = peer.connectionState === 'CONNECTED';
             return (
-              <Pressable
-                key={peer.id}
-                accessibilityRole="button"
-                accessibilityLabel={'Open conversation with ' + peer.name}
-                onPress={() => onChat(peer.id)}
-                style={({ pressed }) => [
-                  styles.conversation,
-                  pressed ? styles.pressed : null,
-                ]}
-              >
-                <View style={styles.avatar}>
-                  <Text style={styles.initial}>
-                    {Array.from(peer.name)[0].toUpperCase()}
-                  </Text>
-                  {online ? <View style={styles.presence} /> : null}
-                </View>
-                <View style={styles.flex}>
-                  <View style={styles.nameRow}>
-                    <Text numberOfLines={1} style={styles.name}>
-                      {peer.name}
+              <FadeIn key={peer.id} delay={stagger(index)}>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={'Open conversation with ' + peer.name}
+                  onPress={() => onChat(peer.id)}
+                  style={({ pressed }) => [
+                    styles.conversation,
+                    pressed ? styles.pressed : null,
+                  ]}
+                >
+                  <View style={styles.avatar}>
+                    <Text style={styles.initial}>
+                      {Array.from(peer.name)[0].toUpperCase()}
                     </Text>
-                    {last ? (
-                      <Text style={styles.time}>
-                        {new Date(last.createdAt).toLocaleTimeString(
-                          undefined,
-                          { hour: 'numeric', minute: '2-digit' },
-                        )}
-                      </Text>
-                    ) : null}
+                    {online ? <View style={styles.presence} /> : null}
                   </View>
-                  <Text numberOfLines={1} style={styles.preview}>
-                    {last
-                      ? (last.outgoing ? 'You: ' : '') + last.body
-                      : peer.confirmedLocal && peer.trust !== 'TRUSTED'
-                      ? 'Waiting for their acceptance'
-                      : 'Say hello.'}
-                  </Text>
-                  <Text numberOfLines={1} style={styles.meta}>
-                    {last?.outgoing
-                      ? messageStatus(last.state) + (online ? ' · ' : '')
-                      : ''}
-                    {online
-                      ? (peer.preference === 'AUTO' ? 'Auto · ' : '') +
-                        peer.transport
-                      : !last?.outgoing
-                      ? 'Messages can wait for a connection'
-                      : ''}
-                  </Text>
-                </View>
-                <Icon name="arrow" />
-              </Pressable>
+                  <View style={styles.flex}>
+                    <View style={styles.nameRow}>
+                      <Text numberOfLines={1} style={styles.name}>
+                        {peer.name}
+                      </Text>
+                      {last ? (
+                        <Text style={styles.time}>
+                          {new Date(last.createdAt).toLocaleTimeString(
+                            undefined,
+                            { hour: 'numeric', minute: '2-digit' },
+                          )}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text numberOfLines={1} style={styles.preview}>
+                      {last
+                        ? (last.outgoing ? 'You: ' : '') + last.body
+                        : peer.confirmedLocal && peer.trust !== 'TRUSTED'
+                        ? 'Waiting for their acceptance'
+                        : 'Say hello.'}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.meta}>
+                      {last?.outgoing
+                        ? messageStatus(last.state) + (online ? ' · ' : '')
+                        : ''}
+                      {online
+                        ? (peer.preference === 'AUTO' ? 'Auto · ' : '') +
+                          peer.transport
+                        : !last?.outgoing
+                        ? 'Messages can wait for a connection'
+                        : ''}
+                    </Text>
+                  </View>
+                  <Icon name="arrow" />
+                </PressableScale>
+              </FadeIn>
             );
           })}
         </View>
