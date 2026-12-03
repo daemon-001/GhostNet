@@ -2,6 +2,8 @@
 
 Android-first, offline-first messaging over Bluetooth and Wi-Fi. Internet messaging has been removed at the user's request. Nearby phones exchange encrypted private messages and carry packets for saved contacts. Hackathon category: Frankenstein.
 
+**Demo site:** https://ghostnet.niteshk151617.workers.dev/
+
 Product and engineering source of truth: [`GHOSTNET_KIRO_BLUEPRINT.md`](GHOSTNET_KIRO_BLUEPRINT.md). Decisions: [`docs/decisions/TDR-0001-technical-decisions.md`](docs/decisions/TDR-0001-technical-decisions.md). Risks: [`docs/risk-register.md`](docs/risk-register.md). Tests and results: [`docs/testing.md`](docs/testing.md).
 
 ## Status
