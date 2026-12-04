@@ -3,6 +3,7 @@
  */
 
 import React from 'react';
+import { Linking } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import App from '../App';
 import { useIdentityStore } from '../src/state/identityStore';
@@ -41,6 +42,7 @@ const mockNative = {
   createPairingQr: jest.fn(),
   scanPairingQr: jest.fn(),
   getDiagnostics: jest.fn(),
+  setViewing: jest.fn(),
   getWifiState: jest.fn(),
   onWifiStateChanged: jest.fn(),
   requestWifiPermissions: jest.fn(),
@@ -111,7 +113,10 @@ const PEER = {
 type Renderer = ReactTestRenderer.ReactTestRenderer;
 
 function text(renderer: Renderer): string {
-  return JSON.stringify(renderer.toJSON());
+  // React elements passed as props (for example a list footer) carry circular `_owner` fibers.
+  return JSON.stringify(renderer.toJSON(), (key, value) =>
+    key.startsWith('_') ? undefined : value,
+  );
 }
 
 function byLabel(renderer: Renderer, label: string) {
@@ -581,4 +586,148 @@ test('Nearby has no manual connection or radio switches and no Internet mode', a
   expect(manual).toHaveLength(0);
   expect(mockNative.startConnection).not.toHaveBeenCalled();
   expect(text(renderer)).not.toContain('Internet relay');
+});
+
+const STRANGER_ID = '9f3c' + '00'.repeat(30);
+const broadcast = (
+  id: string,
+  sender: string,
+  body: string,
+  createdAt: number,
+  outgoing = false,
+) => ({
+  id: id.padStart(32, '0'),
+  peerId: 'emergency',
+  sender,
+  body,
+  createdAt,
+  outgoing,
+  state: outgoing ? 'QUEUED' : 'RECEIVED',
+  emergency: true,
+  connectionMode: '',
+});
+
+test('Broadcast tab shows a chat feed with name and four character tag', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({
+    ...EMPTY_MESH,
+    peers: [PEER],
+    messages: [
+      broadcast('3', READY.publicIdHex, 'Mine', 3000, true),
+      broadcast('2', STRANGER_ID, 'From far away', 2000),
+      broadcast('1', PEER.id, 'Meet at the gate', 1000),
+    ],
+  });
+  const renderer = await render();
+  await press(renderer, 'Messages tab');
+  await press(renderer, 'Open nearby broadcast chat');
+  const out = text(renderer);
+  expect(out).toContain('Meet at the gate');
+  expect(out).toContain('Mira');
+  expect(out).toContain('#CDCD');
+  expect(out).toContain('Unknown ghost');
+  expect(out).toContain('#9F3C');
+  expect(out).toContain('Asha (You)');
+  expect(out).not.toContain('"You"');
+  expect(out).toContain('does not prove who they are');
+  // The list is inverted, so the newest item is first in the tree and shown at the bottom.
+  expect(out.indexOf('Mine')).toBeLessThan(out.indexOf('From far away'));
+  expect(out.indexOf('From far away')).toBeLessThan(
+    out.indexOf('Meet at the gate'),
+  );
+});
+
+test('muted broadcasts hide the feed and point to Network controls', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({
+    ...EMPTY_MESH,
+    emergencyMuted: true,
+  });
+  const renderer = await render();
+  await press(renderer, 'Messages tab');
+  await press(renderer, 'Open nearby broadcast chat');
+  expect(text(renderer)).toContain('Broadcasts are muted');
+  expect(() => byLabel(renderer, 'Broadcast text')).toThrow();
+});
+
+test('Nearby lists what the phone needs and opening a device shows Expanding network', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({ ...EMPTY_MESH, peers: [PEER] });
+  mockNative.getConnectionsState.mockResolvedValue({
+    ...IDLE_CONNECTIONS,
+    bluetoothOn: true,
+    wifiOn: false,
+  });
+  mockNative.getDiscoveryStatus.mockResolvedValue({
+    state: 'DISCOVERING',
+    advertising: true,
+    canAdvertise: true,
+    remainingSeconds: 50,
+    peers: [
+      {
+        token: '1b40aabbccddeeff',
+        rssi: -60,
+        lastSeenElapsedMs: 100,
+        state: 'DISCOVERED',
+        displayName: 'Mira',
+        publicId: PEER.id,
+      },
+    ],
+  });
+  const sendIntent = jest
+    .spyOn(Linking, 'sendIntent')
+    .mockResolvedValue(undefined);
+  const renderer = await render();
+  await press(renderer, 'Nearby tab');
+  await press(renderer, 'Phone setup');
+  expect(text(renderer)).toContain('Shared hotspot or Wi-Fi');
+  await press(renderer, 'Open Wi-Fi settings');
+  expect(sendIntent).toHaveBeenCalledWith('android.settings.WIFI_SETTINGS');
+  await press(renderer, 'Expand network with Mira');
+  expect(text(renderer)).toContain('Link with Mira');
+  expect(text(renderer)).toContain('Optional');
+  sendIntent.mockRestore();
+});
+
+test('Messages pins the nearby broadcast chat at the top with the latest broadcast', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({
+    ...EMPTY_MESH,
+    peers: [PEER],
+    messages: [broadcast('1', PEER.id, 'Meet at the gate', 1000)],
+  });
+  const renderer = await render();
+  expect(() => byLabel(renderer, 'Broadcast tab')).toThrow();
+  await press(renderer, 'Messages tab');
+  const out = text(renderer);
+  expect(out).toContain('Nearby broadcast');
+  expect(out).toContain('Mira #CDCD: Meet at the gate');
+  expect(out.indexOf('Nearby broadcast')).toBeLessThan(
+    out.indexOf('A quiet beginning'),
+  );
+  await press(renderer, 'Open nearby broadcast chat');
+  expect(() => byLabel(renderer, 'Broadcast text')).not.toThrow();
+  await press(renderer, 'Back to conversations');
+  expect(text(renderer)).toContain('Nearby broadcast');
+});
+
+test('the open screen is reported to native code so it can skip its notifications, and no in-app popup exists', async () => {
+  mockNative.getIdentity.mockResolvedValue(READY);
+  mockNative.getMeshState.mockResolvedValue({ ...EMPTY_MESH, peers: [PEER] });
+  const renderer = await render();
+  expect(mockNative.setViewing).toHaveBeenLastCalledWith('');
+  await press(renderer, 'Messages tab');
+  expect(mockNative.setViewing).toHaveBeenLastCalledWith('messages');
+  await press(renderer, 'Open nearby broadcast chat');
+  expect(mockNative.setViewing).toHaveBeenLastCalledWith('broadcast');
+  await ReactTestRenderer.act(async () => {
+    useMeshStore.setState({
+      snapshot: {
+        ...EMPTY_MESH,
+        peers: [{ ...PEER, confirmedRemote: true }],
+      },
+    });
+  });
+  expect(text(renderer)).not.toContain('wants to connect');
+  expect(() => byLabel(renderer, 'Dismiss alert')).toThrow();
 });

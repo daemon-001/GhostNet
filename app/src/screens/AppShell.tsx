@@ -3,6 +3,7 @@ import {
   Animated,
   AppState,
   BackHandler,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,13 +28,18 @@ import { NearbyScreen } from './NearbyScreen';
 import { MessagesScreen } from './MessagesScreen';
 import { ChatScreen } from './ChatScreen';
 import { PairingScreen } from './PairingScreen';
-import { EmergencyScreen } from './EmergencyScreen';
+import { BroadcastScreen } from './BroadcastScreen';
+import { reportViewing } from '../native/viewing';
 import { NetworkControls } from '../components/NetworkControls';
 import { useMeshStore } from '../state/meshStore';
 import { useConnectionsStore } from '../state/connectionsStore';
 import { useChatDrafts } from '../state/chatDrafts';
 
 type Tab = 'network' | 'nearby' | 'messages' | 'identity' | 'diagnostics';
+const linkTabs: Record<string, Tab> = {
+  network: 'network',
+  messages: 'messages',
+};
 const tabs: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'network', label: 'Network', icon: 'network' },
   { id: 'nearby', label: 'Nearby', icon: 'nearby' },
@@ -46,15 +52,30 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
   const [tab, setTabState] = useState<Tab>('network');
   const [detail, setDetail] = useState<
     | { kind: 'chat' | 'pair'; peerId: string; returnToChat?: boolean }
-    | { kind: 'emergency' }
+    | { kind: 'broadcast' }
     | null
   >(null);
   const setTab = useCallback((next: Tab) => {
     setDetail(null);
     setTabState(next);
   }, []);
+  const openBroadcast = useCallback(() => {
+    setTabState('messages');
+    setDetail({ kind: 'broadcast' });
+  }, []);
   const meshStart = useMeshStore(s => s.start);
   useEffect(() => meshStart(), [meshStart]);
+  // Notifications open ghostnet://<tab>. Only a tab name is read from the link.
+  useEffect(() => {
+    const open = (url?: string | null) => {
+      const target = url?.match(/^ghostnet:\/\/([a-z]+)\/?$/)?.[1];
+      if (target === 'broadcast') openBroadcast();
+      else if (target && linkTabs[target]) setTab(linkTabs[target]);
+    };
+    Linking.getInitialURL().then(open, () => undefined);
+    const listener = Linking.addEventListener('url', event => open(event.url));
+    return () => listener.remove();
+  }, [setTab, openBroadcast]);
   const connectionsStart = useConnectionsStore(s => s.start);
   const connectionsRefresh = useConnectionsStore(s => s.refresh);
   const clearDrafts = useChatDrafts(s => s.clear);
@@ -94,10 +115,23 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
     });
     return () => listener.remove();
   }, [tab, detail, setTab]);
+  // Native code posts the notifications. It skips the ones for the screen that is already open.
+  const viewing =
+    detail?.kind === 'chat'
+      ? `peer:${detail.peerId}`
+      : detail?.kind === 'broadcast'
+      ? 'broadcast'
+      : tab === 'messages' && !detail
+      ? 'messages'
+      : '';
+  useEffect(() => {
+    reportViewing(viewing);
+    return () => reportViewing('');
+  }, [viewing]);
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardInset>
-        {detail?.kind !== 'chat' ? (
+        {detail?.kind !== 'chat' && detail?.kind !== 'broadcast' ? (
           <View style={styles.header}>
             <View style={styles.brand}>
               <View style={styles.brandMark}>
@@ -137,6 +171,13 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
               }
             />
           </FadeIn>
+        ) : detail?.kind === 'broadcast' ? (
+          <FadeIn key="broadcast" style={styles.fill} distance={16}>
+            <BroadcastScreen
+              onBack={() => setDetail(null)}
+              onControls={() => setTab('identity')}
+            />
+          </FadeIn>
         ) : tab === 'diagnostics' ? (
           <FadeIn key="diagnostics" style={styles.fill}>
             <FoundationScreen />
@@ -165,15 +206,13 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
                     setDetail({ kind: 'chat', peerId: detail.peerId });
                   }}
                 />
-              ) : detail?.kind === 'emergency' ? (
-                <EmergencyScreen onBack={() => setDetail(null)} />
               ) : (
                 <>
                   {tab === 'network' ? (
                     <NetworkScreen
                       onNearby={() => setTab('nearby')}
                       onIdentity={() => setTab('identity')}
-                      onEmergency={() => setDetail({ kind: 'emergency' })}
+                      onEmergency={openBroadcast}
                     />
                   ) : null}
                   {tab === 'nearby' ? (
@@ -189,6 +228,7 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
                     <MessagesScreen
                       onNearby={() => setTab('nearby')}
                       onChat={peerId => setDetail({ kind: 'chat', peerId })}
+                      onBroadcast={openBroadcast}
                     />
                   ) : null}
                   {tab === 'identity' ? (
@@ -230,7 +270,9 @@ export function AppShell({ identity }: { identity: IdentitySnapshot }) {
             </FadeIn>
           </ScrollView>
         )}
-        {detail?.kind !== 'chat' && !keyboardOpen ? (
+        {detail?.kind !== 'chat' &&
+        detail?.kind !== 'broadcast' &&
+        !keyboardOpen ? (
           <View accessibilityRole="tablist" style={styles.tabBar}>
             {tabs.map(item => {
               const selected =

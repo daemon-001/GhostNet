@@ -5,6 +5,7 @@ import { Button } from '../components/Button';
 import { GhostMark } from '../components/GhostMark';
 import { MeshError, MeshLoading, messageStatus } from '../components/MeshUI';
 import { Icon } from '../components/Icon';
+import { broadcastFeed, senderName, senderTag } from '../native/broadcast';
 import { connectContact } from '../native/mesh';
 import { useMeshStore } from '../state/meshStore';
 import { colors } from '../theme/colors';
@@ -12,9 +13,11 @@ import { colors } from '../theme/colors';
 export function MessagesScreen({
   onNearby,
   onChat,
+  onBroadcast,
 }: {
   onNearby: () => void;
   onChat: (id: string) => void;
+  onBroadcast: () => void;
 }) {
   const snapshot = useMeshStore(state => state.snapshot);
   const busy = useMeshStore(state => state.busy);
@@ -29,6 +32,10 @@ export function MessagesScreen({
         byPeer.set(message.peerId, message);
     return byPeer;
   }, [snapshot]);
+  const lastBroadcast = useMemo(
+    () => broadcastFeed(snapshot).pop(),
+    [snapshot],
+  );
   const requests =
     snapshot?.peers.filter(
       peer =>
@@ -68,6 +75,47 @@ export function MessagesScreen({
       </View>
       <MeshError />
       {!snapshot ? <MeshLoading /> : null}
+      {snapshot ? (
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel="Open nearby broadcast chat"
+          onPress={onBroadcast}
+          style={({ pressed }) => [
+            styles.pinned,
+            pressed ? styles.pressed : null,
+          ]}
+        >
+          <View style={styles.broadcastBadge}>
+            <Icon name="broadcast" color={colors.emergency} />
+          </View>
+          <View style={styles.flex}>
+            <View style={styles.nameRow}>
+              <Text numberOfLines={1} style={styles.name}>
+                Nearby broadcast
+              </Text>
+              {lastBroadcast && !snapshot.emergencyMuted ? (
+                <Text style={styles.time}>
+                  {new Date(lastBroadcast.createdAt).toLocaleTimeString(
+                    undefined,
+                    { hour: 'numeric', minute: '2-digit' },
+                  )}
+                </Text>
+              ) : null}
+            </View>
+            <Text numberOfLines={1} style={styles.preview}>
+              {snapshot.emergencyMuted
+                ? 'Muted in Network controls'
+                : lastBroadcast
+                ? `${senderName(snapshot, lastBroadcast)} ${senderTag(
+                    lastBroadcast.sender,
+                  )}: ${lastBroadcast.body}`
+                : 'Public chat for phones in range'}
+            </Text>
+            <Text style={styles.meta}>Public · not encrypted</Text>
+          </View>
+          <Icon name="arrow" />
+        </PressableScale>
+      ) : null}
       {requests.length ? (
         <View style={styles.requests}>
           <Text style={styles.sectionTitle}>Connection requests</Text>
@@ -214,6 +262,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     marginBottom: 4,
+  },
+  pinned: {
+    minHeight: 88,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 13,
+    padding: 16,
+    borderRadius: 22,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.emergency,
+  },
+  broadcastBadge: {
+    width: 50,
+    height: 50,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.emergency,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   requests: { gap: 12 },
   request: {

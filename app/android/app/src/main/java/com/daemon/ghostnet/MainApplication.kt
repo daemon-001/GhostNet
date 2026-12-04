@@ -28,6 +28,7 @@ class MainApplication : Application(), ReactApplication {
     super.onCreate()
     // Load persisted identity early (reads only; never creates keys). Restores state after process death.
     com.daemon.ghostnet.bridge.EngineHolder.get(this).start()
+    com.daemon.ghostnet.bridge.AlertNotifier(this, com.daemon.ghostnet.bridge.EngineHolder.get(this)).start()
     val lifecycleHandler = Handler(Looper.getMainLooper())
     var startedActivities = 0
     val pauseNetwork = Runnable {

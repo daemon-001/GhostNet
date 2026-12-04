@@ -22,7 +22,7 @@ Product and engineering source of truth: [`GHOSTNET_KIRO_BLUEPRINT.md`](GHOSTNET
 | Public nearby broadcasts, confirmation, mute, rate limits | Implemented. Broadcast text is public, signed, and explicitly unverified. |
 | Room migrations, periodic cleanup, redacted diagnostics export | Implemented through schema 4. Checks and exact results are recorded in `docs/testing.md`. |
 
-The current implementation contract is [adaptive connections](.kiro/specs/adaptive-connections/design.md), extending [mesh completion](.kiro/specs/mesh-completion/design.md). Decisions are recorded in TDR sections 13-14. App 1.4 retains wire protocol 2 and uses Room schema 4. Install this build on both phones for the new consent and mode controls.
+The current implementation contract is [adaptive connections](.kiro/specs/adaptive-connections/design.md), extending [mesh completion](.kiro/specs/mesh-completion/design.md). Decisions are recorded in TDR sections 13-14. App 1.5 (build 6) retains wire protocol 2 and Room schema 4. Install this build on both phones for the nearby broadcast chat, alerts and setup guidance.
 
 GhostNet is an **experimental prototype**. Do not rely on it for safety-critical communication. It makes no claims of anonymity, guaranteed delivery, or production-grade security.
 
@@ -120,7 +120,7 @@ Release declares normal socket/network/Wi-Fi permissions. No Internet messaging 
 4. Open Messages and send text. **Queued**, **Sent to a nearby phone**, **Accepted by a relay**, and **Delivered** have distinct meanings. Only the intended recipient's signed receipt produces Delivered. Offline messages wait for a route; failed/expired messages have an explicit resend action.
 5. For relay testing, first pair A with C, then disconnect A/C. Pair B with A or C and connect A/B plus B/C. Avoid a direct A/C link during the test. See the physical acceptance procedure in `docs/testing.md`.
 6. Expand **Connections** in Nearby, or **Manage connections** in the chat picker. Start the desired adapters on both phones. Shared Wi-Fi discovers GhostNet on the same reachable LAN; router client isolation can block it. Hotspot can invite an existing connected contact with encrypted credentials, or join using the host's Wi-Fi details. Classic uses Android's discoverability/bonding dialog. Direct and Aware require supported Android hardware and may conflict with other Wi-Fi modes.
-7. Network > nearby broadcasts offers a separate public-report flow with review and explicit send confirmation. Identity > Network controls contains relay, mute, and background opt-in. Identity > Under the hood contains measured counters and user-initiated redacted sharing.
+7. Messages pins a **Nearby broadcast** chat at the top. It shows public broadcasts with the sender's name and the first 4 characters of their fingerprint, and sends only after a review and explicit confirmation. Nearby shows a phone setup checklist and an Expanding network popup for each device. Identity > Network controls lets you allow notifications for requests, messages and broadcasts. Identity > Network controls contains relay, mute, and background opt-in. Identity > Under the hood contains measured counters and user-initiated redacted sharing.
 
 By default, leaving the app stops radios and links. Background opt-in can keep existing connections active through an Android connected-device service; it does not create unlimited scans, bypass Doze, or restart a force-stopped app. For judging preparation and factual Kiro evidence, see [`docs/hackathon-demo.md`](docs/hackathon-demo.md).
 

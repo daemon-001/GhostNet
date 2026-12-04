@@ -309,3 +309,12 @@ Fix: `ghostnet-core/src/main/AndroidManifest.xml` now declares the normal permis
 | `gradlew :app:compileDebugKotlin --offline` | Passed. |
 | `npm run typecheck`, `eslint .`, `format:check`, `jest` | Passed, 63 Jest tests. |
 | Physical devices | **Not run.** Role selection, Hub (host plus join), radio prompts and cross-hotspot relay are untested on hardware. The earlier hotspot case above still failed at the join step and this change does not address that. |
+
+## Broadcast chat, alerts and network setup (`social-alerts-ux`)
+
+| Check | Result |
+| --- | --- |
+| `gradlew :ghostnet-core:testDebugUnitTest :app:compileDebugKotlin :app:assembleDebug --offline` | Passed, 118 core unit tests including `ActivityAlertsTest` (10). |
+| `tsc --noEmit`, `eslint .`, `jest` | Passed, 79 Jest tests (broadcast helpers, setup steps, viewed-screen reporting, pinned broadcast chat in Messages, Nearby setup). `prettier --check` still flags `KeyboardInset.tsx`, which was already unformatted before this change. |
+| Physical devices | **Not run.** Needed: (1) system notification for a request, a message and a broadcast with GhostNet in the background and Keep connections in background on, tapping each opens the right screen; (1b) no notification for the chat or broadcast screen that is open; (2) no message text on the lock screen; (3) Android 13+ notification prompt appears only after "Turn on alerts"; (4) sender name and `#` tag match between two phones; (5) Wi-Fi settings and hotspot invite/join steps update the checklist live. |
+

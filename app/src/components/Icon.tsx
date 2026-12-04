@@ -10,6 +10,8 @@ export type IconName =
   | 'arrow'
   | 'shield'
   | 'diagnostics'
+  | 'broadcast'
+  | 'check'
   | 'close';
 
 /** A single 24-unit, two-pixel stroke vocabulary, rendered by native views. */
@@ -78,6 +80,30 @@ export function Icon({
             />
           ))
         : null}
+      {name === 'broadcast' ? (
+        <>
+          <View style={[styles.dot, line]} />
+          <View
+            style={[
+              styles.circle,
+              styles.innerCircle,
+              styles.arcs,
+              { borderColor: color },
+            ]}
+          />
+          <View
+            style={[
+              styles.circle,
+              styles.outerCircle,
+              styles.arcs,
+              { borderColor: color },
+            ]}
+          />
+        </>
+      ) : null}
+      {name === 'check' ? (
+        <View style={[styles.tick, { borderColor: color }]} />
+      ) : null}
       {name === 'close' ? (
         <>
           <View
@@ -185,5 +211,16 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-45deg' }],
   },
   bar: { position: 'absolute', width: 2, borderRadius: 2 },
+  arcs: { borderTopColor: 'transparent', borderBottomColor: 'transparent' },
+  tick: {
+    position: 'absolute',
+    left: 6,
+    top: 6,
+    width: 12,
+    height: 7,
+    borderLeftWidth: 2,
+    borderBottomWidth: 2,
+    transform: [{ rotate: '-45deg' }],
+  },
   cross: { position: 'absolute', width: 20, height: 2, left: 2, top: 11 },
 });

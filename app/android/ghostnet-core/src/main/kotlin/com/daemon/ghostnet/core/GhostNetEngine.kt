@@ -66,6 +66,8 @@ public class GhostNetEngine private constructor(
 ) {
     @Volatile public var foreground: Boolean = false
     @Volatile public var backgroundActive: Boolean = false
+    /** What the visible screen shows (`messages`, `peer:<id>`, `broadcast`), so alerts for it can be skipped. Empty when nothing relevant is open. */
+    @Volatile public var viewing: String = ""
     private val controls = Mutex()
     private val mutableEnabled = MutableStateFlow<Set<ConnectionMode>>(emptySet())
     public val enabledModes: StateFlow<Set<ConnectionMode>> = mutableEnabled.asStateFlow()

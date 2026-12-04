@@ -266,6 +266,7 @@ class GhostNetModule(reactContext: ReactApplicationContext) : NativeGhostNetSpec
         promise.resolve(status.wifiMap())
     }
     override fun connectWifiPeer(token: String, promise: Promise) = run(promise) { promise.resolve(engine.wifi.connect(token).wifiMap()) }
+    override fun setViewing(target: String) { engine.viewing = if (target.length <= 80) target else "" }
     override fun stopWifi(promise: Promise) = run(promise) { promise.resolve(engine.wifi.stop().wifiMap()) }
     override fun requestWifiPermissions(promise: Promise) {
         reactApplicationContext.runOnUiQueueThread {

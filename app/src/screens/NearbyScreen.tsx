@@ -1,9 +1,10 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../components/Button';
 import { GhostMark } from '../components/GhostMark';
 import { MeshError, meshStyles as s } from '../components/MeshUI';
 import { FadeIn, stagger } from '../components/Motion';
+import { ExpandNetworkSheet, PhoneSetupCard } from '../components/NetworkSetup';
 import { discoveryCopy } from '../components/NetworkStatus';
 import { useDiscoveryStore } from '../state/discoveryStore';
 import { useMeshStore } from '../state/meshStore';
@@ -35,6 +36,7 @@ export function NearbyScreen({
   const mesh = useMeshStore(state => state.snapshot);
   const act = useMeshStore(state => state.act);
   const busy = useMeshStore(state => state.busy);
+  const [expanding, setExpanding] = useState<string | null>(null);
   const people: Person[] = [];
   let unnamed = 0;
   for (const sighting of snapshot?.peers ?? []) {
@@ -50,11 +52,19 @@ export function NearbyScreen({
   }
   return (
     <>
+      <PhoneSetupCard />
       {people.length ? (
         people.map((person, index) => (
           <FadeIn key={person.key} delay={stagger(index)}>
             <View style={s.panel}>
-              <View style={styles.row}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Expand network with ${person.name}`}
+                accessibilityHint="Shows what this phone needs to link"
+                disabled={!person.peer}
+                onPress={() => setExpanding(person.peer?.id ?? null)}
+                style={styles.row}
+              >
                 <View style={styles.avatar}>
                   <GhostMark size={32} dim />
                 </View>
@@ -64,7 +74,8 @@ export function NearbyScreen({
                   </Text>
                   <Text style={s.body}>{statusLine(person.peer)}</Text>
                 </View>
-              </View>
+                {person.peer ? <Text style={styles.expand}>Setup</Text> : null}
+              </Pressable>
               {person.peer?.connected ? (
                 <Button
                   label={
@@ -114,11 +125,25 @@ export function NearbyScreen({
         </Text>
       ) : null}
       <MeshError />
+      <ExpandNetworkSheet
+        peer={mesh?.peers.find(p => p.id === expanding)}
+        visible={expanding !== null}
+        onClose={() => setExpanding(null)}
+      />
     </>
   );
 }
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56 },
+  expand: {
+    color: colors.accentText,
+    fontSize: 12,
+    fontWeight: '600',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    backgroundColor: colors.accentSoft,
+    borderRadius: 12,
+  },
   avatar: {
     width: 48,
     height: 48,

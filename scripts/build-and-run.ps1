@@ -161,7 +161,7 @@ function Select-GhostNetDevice {
     })
     if ($Serial) {
         if ($devices.Serial -notcontains $Serial) { throw "Device '$Serial' is not ready. Check adb devices -l." }
-        return $Serial
+        return @($Serial)
     }
     if ($devices.Count -eq 0) {
         throw 'No ready devices found. Enable USB debugging and authorize this computer, connect wireless adb, or start an emulator. Use -BuildOnly to build without a device.'
@@ -174,15 +174,17 @@ function Select-GhostNetDevice {
         if ($device.Serial -like 'emulator-*') { $connection = 'Emulator' }
         Write-Host "  $($index + 1). [$connection] $($device.Serial) $($device.Details)"
     }
-    if ($devices.Count -eq 1) { return $devices[0].Serial }
+    if ($devices.Count -eq 1) { return @($devices[0].Serial) }
+    Write-Host "  A. All $($devices.Count) devices"
     while ($true) {
-        $choice = Read-Host 'Choose a device number, or Q to cancel'
-        if ($choice -eq 'Q') { return $null }
+        $choice = Read-Host 'Choose a device number, A for all devices, or Q to cancel'
+        if ($choice -eq 'Q') { return @() }
+        if ($choice -eq 'A') { return @($devices | ForEach-Object { $_.Serial }) }
         $number = 0
         if ([int]::TryParse($choice, [ref]$number) -and $number -ge 1 -and $number -le $devices.Count) {
-            return $devices[$number - 1].Serial
+            return @($devices[$number - 1].Serial)
         }
-        Write-Host "Enter a number from 1 to $($devices.Count), or Q."
+        Write-Host "Enter a number from 1 to $($devices.Count), A, or Q."
     }
 }
 
@@ -295,9 +297,9 @@ function Invoke-GhostNetBuildAndRun {
         Write-Host "Release keystore: $KeystorePath"
     }
     if (-not $BuildOnly) {
-        $DeviceSerial = Select-GhostNetDevice $adb $DeviceSerial
-        if (-not $DeviceSerial) { Write-Host 'Cancelled.'; return }
-        Write-Host "Selected device: $DeviceSerial"
+        $DeviceSerials = @(Select-GhostNetDevice $adb $DeviceSerial)
+        if ($DeviceSerials.Count -eq 0) { Write-Host 'Cancelled.'; return }
+        Write-Host "Selected device$(if ($DeviceSerials.Count -gt 1) { 's' }): $($DeviceSerials -join ', ')"
     }
 
     if (-not (Test-Path -LiteralPath (Join-Path $appRoot 'node_modules\react-native\cli.js') -PathType Leaf)) {
@@ -326,7 +328,14 @@ function Invoke-GhostNetBuildAndRun {
         if ($Mode -eq 'Release') {
             $safeVersion = $artifact.versionName -replace '[^A-Za-z0-9._-]', '_'
             $releaseStem = "ghostnet-$safeVersion-build-$($artifact.versionCode)"
-            $releaseDirectory = Join-Path $projectRoot 'releases'
+            # Only a build-only run (build-and-save.bat) keeps its APK. A run that installs on a
+            # device signs into a temporary folder that is deleted afterwards.
+            if ($BuildOnly) {
+                $releaseDirectory = Join-Path $projectRoot 'releases'
+            } else {
+                $temporaryRelease = Join-Path ([IO.Path]::GetTempPath()) ('ghostnet-run-' + [guid]::NewGuid().ToString('N'))
+                $releaseDirectory = $temporaryRelease
+            }
             $output = Join-Path $releaseDirectory ($releaseStem + '.apk')
             if (Test-Path -LiteralPath $output) {
                 $output = Join-Path $releaseDirectory ($releaseStem + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6) + '.apk')
@@ -366,31 +375,46 @@ function Invoke-GhostNetBuildAndRun {
         Write-Host "APK SHA-256: $((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant())"
         if ($BuildOnly) { Write-Host 'Build completed.'; return }
 
-        if ($Mode -eq 'Debug') {
-            Start-GhostNetMetro $appRoot $MetroPort
-            $reverse = Invoke-GhostNetNative $adb @('-s', $DeviceSerial, 'reverse', "tcp:$MetroPort", "tcp:$MetroPort")
-            if ($reverse.ExitCode -ne 0) { throw "Could not forward Metro to the selected device: $($reverse.Error)" }
-        }
-        Write-Host "`nInstalling GhostNet..."
-        $install = Invoke-GhostNetNative $adb @('-s', $DeviceSerial, 'install', '-r', $apk)
-        if ($install.ExitCode -ne 0) {
-            $failure = $install.Output + $install.Error
-            if ($failure -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match') {
-                throw 'The installed app uses a different signing key. Rebuild with that same key to preserve its data. The script has not uninstalled the app.'
+        if ($Mode -eq 'Debug') { Start-GhostNetMetro $appRoot $MetroPort }
+        # Every selected device is tried even if one fails, so one bad phone does not block the rest.
+        $failures = @()
+        foreach ($serial in $DeviceSerials) {
+            try {
+                Write-Host "`n[$serial] Installing GhostNet..."
+                if ($Mode -eq 'Debug') {
+                    $reverse = Invoke-GhostNetNative $adb @('-s', $serial, 'reverse', "tcp:$MetroPort", "tcp:$MetroPort")
+                    if ($reverse.ExitCode -ne 0) { throw "Could not forward Metro to the selected device: $($reverse.Error)" }
+                }
+                $install = Invoke-GhostNetNative $adb @('-s', $serial, 'install', '-r', $apk)
+                if ($install.ExitCode -ne 0) {
+                    $failure = $install.Output + $install.Error
+                    if ($failure -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match') {
+                        throw 'The installed app uses a different signing key. Rebuild with that same key to preserve its data. The script has not uninstalled the app.'
+                    }
+                    if ($failure -match 'INSTALL_FAILED_VERSION_DOWNGRADE') {
+                        throw 'The installed app has a higher version code. Increase versionCode before installing. The script has not uninstalled the app.'
+                    }
+                    throw "Installation failed: $failure"
+                }
+                Write-Host $install.Output.Trim()
+                $launch = Invoke-GhostNetNative $adb @('-s', $serial, 'shell', 'am', 'start', '-n', 'com.daemon.ghostnet/.MainActivity')
+                if ($launch.ExitCode -ne 0 -or ($launch.Output + $launch.Error) -match '(?m)^Error:') {
+                    throw "APK installed, but launching failed: $($launch.Output) $($launch.Error)"
+                }
+                Write-Host "GhostNet is installed and running on $serial."
+            } catch {
+                Write-Host "[$serial] $($_.Exception.Message)" -ForegroundColor Red
+                $failures += $serial
             }
-            if ($failure -match 'INSTALL_FAILED_VERSION_DOWNGRADE') {
-                throw 'The installed app has a higher version code. Increase versionCode before installing. The script has not uninstalled the app.'
-            }
-            throw "Installation failed: $failure"
         }
-        Write-Host $install.Output.Trim()
-        $launch = Invoke-GhostNetNative $adb @('-s', $DeviceSerial, 'shell', 'am', 'start', '-n', 'com.daemon.ghostnet/.MainActivity')
-        if ($launch.ExitCode -ne 0 -or ($launch.Output + $launch.Error) -match '(?m)^Error:') {
-            throw "APK installed, but launching failed: $($launch.Output) $($launch.Error)"
+        if ($failures.Count -gt 0) {
+            throw "Failed on $($failures.Count) of $($DeviceSerials.Count) device(s): $($failures -join ', ')."
         }
-        Write-Host "GhostNet is installed and running on $DeviceSerial."
     } finally {
         Pop-Location
+        if ($temporaryRelease -and (Test-Path -LiteralPath $temporaryRelease)) {
+            Remove-Item -LiteralPath $temporaryRelease -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 
@@ -400,11 +424,24 @@ if ($MyInvocation.InvocationName -ne '.') {
     # Lets the build function tell explicit -KeystorePath from the default value.
     $script:GhostNetBoundParameters = $PSBoundParameters
     $exitCode = 0
-    try { Invoke-GhostNetBuildAndRun } catch {
-        Write-Host "`nBuild and run stopped: $($_.Exception.Message)" -ForegroundColor Red
-        $exitCode = 1
-    } finally {
-        if (-not $NoPause) { [void](Read-Host 'Press Enter to close') }
+    while ($true) {
+        $failed = $false
+        try { Invoke-GhostNetBuildAndRun } catch {
+            Write-Host "`nBuild and run stopped: $($_.Exception.Message)" -ForegroundColor Red
+            $exitCode = 1
+            $failed = $true
+        }
+        # Unattended runs (-NoPause) report the failure and exit. Interactive runs go back to the
+        # start menu after any error, including no connected device, so the user can try again.
+        if (-not $failed -or $NoPause) { break }
+        $answer = Read-Host "`nPress Enter to return to the main menu, or Q to quit"
+        if ($answer -eq 'Q') { break }
+        $exitCode = 0
+        # -Mode is validated, so drop its validation before clearing it to show the menu again.
+        (Get-Variable -Name Mode -Scope Script).Attributes.Clear()
+        $script:Mode = $null
+        $script:DeviceSerial = $null
     }
+    if (-not $NoPause -and -not $failed) { [void](Read-Host 'Press Enter to close') }
     exit $exitCode
 }

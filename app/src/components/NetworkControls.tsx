@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { MeshError, MeshLoading, SettingRow, meshStyles as s } from './MeshUI';
 import { configureMesh } from '../native/mesh';
 import { useMeshStore } from '../state/meshStore';
+import { AlertsPermission } from './AlertsPermission';
 export function NetworkControls() {
   const snapshot = useMeshStore(state => state.snapshot);
   const busy = useMeshStore(state => state.busy);
@@ -64,6 +65,7 @@ export function NetworkControls() {
           )
         }
       />
+      <AlertsPermission />
       <MeshError />
     </View>
   );

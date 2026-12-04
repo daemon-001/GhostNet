@@ -173,6 +173,11 @@ export interface Spec extends TurboModule {
     background: boolean,
   ): Promise<NativeMeshSnapshot>;
   getDiagnostics(): Promise<string>;
+  /**
+   * Tells native code which screen is open: `messages`, `peer:<id>`, `broadcast` or empty.
+   * Alerts for that screen are not shown as notifications while GhostNet is open.
+   */
+  setViewing(target: string): void;
   readonly onMeshStateChanged: CodegenTypes.EventEmitter<NativeMeshSnapshot>;
   connectContact(peerId: string, accept: boolean): Promise<NativeMeshSnapshot>;
   setConnectionMode(peerId: string, mode: string): Promise<NativeMeshSnapshot>;
