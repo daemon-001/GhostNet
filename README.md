@@ -152,4 +152,4 @@ Steering files in `.kiro/steering/` constrain every Kiro session (scope, archite
 
 ## License
 
-Not chosen yet. Required before public release (blueprint section 14).
+MIT
